@@ -168,28 +168,19 @@ RB.Net = (() => {
       mn: m.mines.map(n => [Math.round(n.x), Math.round(n.y), n.color, n.armTimer <= 0 ? 1 : 0]),
       ef: m.effects,
       p: m.players.map(p => ({
-        id: p.id, n: p.name, c: p.colorIdx, wid: p.weaponId, b: p.isBot ? 1 : 0,
+        id: p.id, n: p.name, c: p.colorIdx, tid: p.topId, b: p.isBot ? 1 : 0,
         w: p.wins, k: p.totalKills,
         x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10,
-        vx: Math.round(p.vx), vy: Math.round(p.vy), a: Math.round(p.angle * 100) / 100,
+        vx: Math.round(p.vx), vy: Math.round(p.vy),
+        a: Math.round(p.angle * 100) / 100, sa: Math.round(p.spinAngle * 100) / 100,
+        r: Math.round(p.r),
         al: p.alive ? 1 : 0, gh: p.isGhost ? 1 : 0,
+        rv: p.revving ? 1 : 0, br: p.braking ? 1 : 0,
         in: Math.round(p.instability), lv: Math.round(p.lavaTimer * 100) / 100,
         mr: Math.round(p.mirrorTimer * 100) / 100, od: Math.round(p.overdriveTimer * 10) / 10,
-        lc: Math.round(p.lmbCd * 100) / 100, rc: Math.round(p.rmbCd * 100) / 100, ec: Math.round(p.eCd * 100) / 100,
+        ec: Math.round(p.eCd * 100) / 100,
         dc: p.dashCharges, dr: Math.round(p.dashRecharge * 100) / 100, gc: Math.round(p.ghostGustCd * 10) / 10,
         es: p.eSkill, ps: p.passives,
-        atk: p.attack ? {
-          ph: p.attack.phase,
-          sh: p.attack.shape,
-          da: Math.round(p.attack.dirAngle * 100) / 100,
-          sd: p.attack.swingDir,
-          tm: Math.round(p.attack.timer * 100) / 100,
-          wd: Math.round(p.attack.windupDur * 100) / 100,
-          ad: Math.round(p.attack.activeDur * 100) / 100,
-          rc: Math.round(p.attack.reach),
-          ar: Math.round((p.attack.arc || 0) * 100) / 100,
-          sr: Math.round(p.attack.slamRadius || 0)
-        } : null,
         dp: p.draftPicked ? 1 : 0, cb: p.hasComeback ? 1 : 0,
         ch: m.phase === 'draft' ? p.draftChoices.map(c => c.id) : []
       }))
@@ -229,8 +220,6 @@ RB.Net = (() => {
         hostConn.send({
           type: 'input',
           input: {
-            moveX: input.moveX,
-            moveY: input.moveY,
             aimX: Math.round(input.aimX),
             aimY: Math.round(input.aimY),
             lmb: !!input.lmb,

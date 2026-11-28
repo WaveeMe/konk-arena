@@ -24,15 +24,15 @@ RB.Game = (() => {
   const mouse = { sx: 0, sy: 0, left: false, right: false };
 
   const PASSIVE_META = {
-    reach:     { icon: '📏', name: 'Длина' },
-    slashWave: { icon: '🌪️', name: 'Волна' },
-    crusher:   { icon: '💥', name: 'Сила' },
-    haste:     { icon: '⏱️', name: 'Темп' },
-    berserk:   { icon: '🔥', name: 'Берсерк' },
+    turbo:     { icon: '🚀', name: 'Турбо' },
+    heavy:     { icon: '🪨', name: 'Масса' },
+    grip:      { icon: '🛞', name: 'Зацеп' },
+    spiky:     { icon: '⚙️', name: 'Шипы' },
+    pinball:   { icon: '🎱', name: 'Пинбол' },
+    shock:     { icon: '💥', name: 'Взрыв' },
     vamp:      { icon: '🩸', name: 'Вамп' },
     dashMine:  { icon: '💣', name: 'Мина' },
-    extraDash: { icon: '💨', name: 'Рывки' },
-    armor:     { icon: '🛡️', name: 'Броня' }
+    extraDash: { icon: '💨', name: 'Таран' }
   };
 
   function init(canvasEl, domRefs) {
@@ -113,7 +113,7 @@ RB.Game = (() => {
         id: 'demo_' + i,
         name: C.BOT_NAMES[i % C.BOT_NAMES.length],
         colorIdx: i % C.COLORS.length,
-        weaponId: C.WEAPON_ORDER[i % C.WEAPON_ORDER.length],
+        topId: C.TOP_ORDER[i % C.TOP_ORDER.length],
         isBot: true
       });
     }
@@ -134,7 +134,7 @@ RB.Game = (() => {
       id: myId,
       name: opts.name,
       colorIdx: opts.colorIdx,
-      weaponId: opts.weaponId,
+      topId: opts.topId,
       isBot: false
     });
 
@@ -147,7 +147,7 @@ RB.Game = (() => {
         id: 'bot_' + i,
         name: bn,
         colorIdx: (opts.colorIdx + 1 + i) % C.COLORS.length,
-        weaponId: C.WEAPON_ORDER[i % C.WEAPON_ORDER.length],
+        topId: C.TOP_ORDER[i % C.TOP_ORDER.length],
         isBot: true
       });
     }
@@ -181,7 +181,7 @@ RB.Game = (() => {
           id: pid,
           name: (hello.name || 'Друг').slice(0, 14),
           colorIdx: typeof hello.colorIdx === 'number' ? hello.colorIdx : Math.floor(Math.random() * C.COLORS.length),
-          weaponId: C.WEAPONS[hello.weaponId] ? hello.weaponId : 'sword',
+          topId: C.TOPS[hello.topId] ? hello.topId : 'balance',
           isBot: false
         });
         if (match.phase === 'countdown' || (match.phase === 'fight' && match.roundTime < 10)) {
@@ -194,8 +194,7 @@ RB.Game = (() => {
           p.alive = false;
           p.isGhost = match.ghostsEnabled;
         }
-        const wIco = C.WEAPONS[p.weaponId].icon;
-        addKillFeed(`${wIco} ${p.name} вошёл на остров!`, 'rune');
+        addKillFeed(`🌀 ${p.name} вошёл на арену!`, 'rune');
         return {
           playerId: pid,
           targetWins: match.targetWins,
@@ -228,7 +227,7 @@ RB.Game = (() => {
 
   function joinRemoteRoom(code, opts, onStatus) {
     onStatus && onStatus(`Подключаемся к комнате ${code}...`, false);
-    Net.joinRoom(code, { name: opts.name, colorIdx: opts.colorIdx, weaponId: opts.weaponId }, {
+    Net.joinRoom(code, { name: opts.name, colorIdx: opts.colorIdx, topId: opts.topId }, {
       onWelcome: (welcome, cleanCode) => {
         match = Combat.createMatch({
           targetWins: welcome.targetWins || 3,
@@ -305,11 +304,11 @@ RB.Game = (() => {
       seen.add(sp.id);
       let p = Combat.findPlayer(match, sp.id);
       if (!p) {
-        p = Combat.createPlayer(match, { id: sp.id, name: sp.n, colorIdx: sp.c, weaponId: sp.wid, isBot: !!sp.b });
+        p = Combat.createPlayer(match, { id: sp.id, name: sp.n, colorIdx: sp.c, topId: sp.tid, isBot: !!sp.b });
       }
       p.name = sp.n;
       p.colorIdx = sp.c;
-      p.weaponId = sp.wid || 'sword';
+      p.topId = sp.tid || 'balance';
       p.wins = sp.w;
       p.totalKills = sp.k;
       const jump = Combat.hypot(sp.x - p.x, sp.y - p.y);
@@ -319,27 +318,16 @@ RB.Game = (() => {
         p.x += (sp.x - p.x) * 0.58;
         p.y += (sp.y - p.y) * 0.58;
       }
-      p.vx = sp.vx; p.vy = sp.vy; p.angle = sp.a;
+      p.vx = sp.vx; p.vy = sp.vy; p.angle = sp.a; p.spinAngle = sp.sa;
+      p.r = sp.r || p.r;
       p.alive = !!sp.al; p.isGhost = !!sp.gh;
+      p.revving = !!sp.rv; p.braking = !!sp.br;
       p.instability = sp.in; p.lavaTimer = sp.lv;
       p.mirrorTimer = sp.mr; p.overdriveTimer = sp.od;
-      p.lmbCd = sp.lc; p.rmbCd = sp.rc; p.eCd = sp.ec;
+      p.eCd = sp.ec;
       p.dashCharges = sp.dc; p.dashRecharge = sp.dr; p.ghostGustCd = sp.gc;
       p.eSkill = sp.es; p.passives = sp.ps || p.passives;
       p.draftPicked = !!sp.dp; p.hasComeback = !!sp.cb;
-
-      p.attack = sp.atk ? {
-        phase: sp.atk.ph,
-        shape: sp.atk.sh,
-        dirAngle: sp.atk.da,
-        swingDir: sp.atk.sd,
-        timer: sp.atk.tm,
-        windupDur: sp.atk.wd,
-        activeDur: sp.atk.ad,
-        reach: sp.atk.rc,
-        arc: sp.atk.ar,
-        slamRadius: sp.atk.sr
-      } : null;
 
       if (sp.ch && sp.ch.length > 0) {
         p.draftChoices = sp.ch.map(cid => C.CARDS.find(c => c.id === cid)).filter(Boolean);
@@ -410,16 +398,8 @@ RB.Game = (() => {
   }
 
   function readLocalInput() {
-    let moveX = 0, moveY = 0;
-    if (keys.KeyW || keys.ArrowUp) moveY -= 1;
-    if (keys.KeyS || keys.ArrowDown) moveY += 1;
-    if (keys.KeyA || keys.ArrowLeft) moveX -= 1;
-    if (keys.KeyD || keys.ArrowRight) moveX += 1;
-
     const aim = R.screenToWorld(mouse.sx, mouse.sy, canvas);
     return {
-      moveX,
-      moveY,
       aimX: aim.x,
       aimY: aim.y,
       lmb: mouse.left,
@@ -434,40 +414,37 @@ RB.Game = (() => {
     const me = localPlayerId;
 
     for (const ev of events) {
-      if (ev.type === 'melee_sword') {
-        if (!isMenu && ev.playerId === me) A.playSword();
-      } else if (ev.type === 'melee_axe') {
-        if (!isMenu) A.playAxe();
-        if (ev.playerId === me) R.addShake(4);
-      } else if (ev.type === 'melee_spear') {
-        if (!isMenu && ev.playerId === me) A.playSpear();
-      } else if (ev.type === 'melee_slam') {
+      if (ev.type === 'top_clash') {
+        const involvesMe = ev.aId === me || ev.bId === me;
+        const k = ev.intensity || 0.4;
         if (!isMenu) {
-          A.playHammerSlam();
-          R.addShake(ev.heavy ? 13 : 9);
+          A.playTopClash(k);
+          R.addShake((involvesMe ? 13 : 6) * k);
+          if (k > 0.55 && involvesMe) hitstop = C.HITSTOP_HEAVY * k;
         }
-        R.spawnParticles(ev.x, ev.y, '#fb923c', ev.heavy ? 24 : 15, 70, 320, 2.5, 6, 0.45);
-      } else if (ev.type === 'clash') {
-        if (!isMenu) {
-          A.playClash();
-          R.addShake(8);
-          hitstop = C.HITSTOP_CLASH;
+        const count = Math.floor(8 + k * 24);
+        R.spawnParticles(ev.x, ev.y, ev.mega ? '#fde047' : '#fb923c', count, 90, 240 + k * 280, 2, 3 + k * 3.5, 0.25 + k * 0.28);
+        R.spawnParticles(ev.x, ev.y, '#ffffff', Math.floor(count * 0.5), 110, 320, 1.5, 3, 0.22);
+        if (ev.mega) {
+          R.addFloatText(ev.x, ev.y - 26, '💥 МЕГА-ТАРАН!', '#fde047', 21);
         }
-        R.spawnParticles(ev.x, ev.y, '#fef08a', 18, 90, 320, 2, 5, 0.35);
-        R.addFloatText(ev.x, ev.y - 24, '⚔️ ПАРИРОВАНИЕ!', '#fef08a', 18);
+      } else if (ev.type === 'pinball') {
+        if (!isMenu) A.playPinball();
+        R.spawnParticles(ev.x, ev.y, '#67e8f9', 12, 80, 260, 2, 4.5, 0.3);
+        R.addFloatText(ev.x, ev.y - 18, '🎱 РИКОШЕТ!', '#67e8f9', 15);
       } else if (ev.type === 'dash') {
         if (!isMenu && ev.playerId === me) A.playDash();
-        R.spawnParticles(ev.x, ev.y, '#67e8f9', 10, 60, 210, 2, 4.5, 0.28);
+        R.spawnParticles(ev.x, ev.y, '#67e8f9', 12, 60, 230, 2, 4.5, 0.3);
       } else if (ev.type === 'skill_mirror') {
         if (!isMenu && ev.playerId === me) A.playMirror();
       } else if (ev.type === 'reflect') {
         if (!isMenu) {
           A.playReflect();
-          R.addShake(11);
+          R.addShake(12);
           hitstop = C.HITSTOP_HEAVY;
         }
-        R.spawnParticles(ev.x, ev.y, '#fde047', 20, 90, 340, 2.5, 5.5, 0.42);
-        R.addFloatText(ev.x, ev.y - 26, '🪞 КОНТРАТАКА ×2!', '#fde047', 20);
+        R.spawnParticles(ev.x, ev.y, '#fde047', 24, 100, 360, 2.5, 5.5, 0.45);
+        R.addFloatText(ev.x, ev.y - 26, '🪞 ЗЕРКАЛЬНЫЙ УДАР ×2!', '#fde047', 20);
       } else if (ev.type === 'skill_swap_cast') {
         if (!isMenu && ev.playerId === me) A.playSwap();
       } else if (ev.type === 'swap_hit') {
@@ -485,14 +462,6 @@ RB.Game = (() => {
       } else if (ev.type === 'explosion') {
         if (!isMenu) { A.playExplosion(); R.addShake(ev.small ? 6 : 12); }
         R.spawnParticles(ev.x, ev.y, '#fb923c', ev.small ? 14 : 26, 80, 360, 2.5, 6.5, 0.5);
-      } else if (ev.type === 'hit') {
-        if (!isMenu && (ev.victimId === me || ev.attackerId === me)) {
-          A.playHit(ev.heavy);
-          R.addShake(ev.heavy ? 9 : 4);
-          if (ev.heavy) hitstop = Math.max(hitstop, 0.04);
-        }
-        R.spawnParticles(ev.x, ev.y, ev.crit ? '#38bdf8' : (ev.heavy ? '#fb923c' : '#fde047'), ev.heavy ? 18 : 10, 70, 310, 2, 5, 0.36);
-        if (ev.crit) R.addFloatText(ev.x, ev.y - 24, '🎯 ОСТРИЁ КРИТ!', '#67e8f9', 18);
       } else if (ev.type === 'jump_pad') {
         if (!isMenu) A.playJumpPad();
         R.spawnParticles(ev.x, ev.y, '#22d3ee', 16, 80, 260, 2.5, 5, 0.4);
@@ -598,7 +567,7 @@ RB.Game = (() => {
     if (match.phase === 'countdown') {
       dom.centerAnnounce.classList.remove('hidden');
       const sec = Math.ceil(match.phaseTimer);
-      dom.centerAnnounce.textContent = sec > 0 ? String(sec) : 'БОЙ!';
+      dom.centerAnnounce.textContent = sec > 0 ? String(sec) : 'ПУСК!';
     } else if (match.phase === 'round_end') {
       dom.centerAnnounce.classList.remove('hidden');
       dom.centerAnnounce.textContent = match.lastRoundWinnerName
@@ -619,11 +588,11 @@ RB.Game = (() => {
       if (!dom.victoryOverlay.classList.contains('visible')) {
         dom.victoryOverlay.classList.add('visible');
         dom.victoryTitle.textContent = `👑 ЧЕМПИОН: ${match.matchWinnerName}!`;
-        dom.victorySub.textContent = `Забрал ${match.targetWins} побед на острове RiftBrawl`;
+        dom.victorySub.textContent = `Забрал ${match.targetWins} побед на арене волчков`;
         const sorted = [...match.players].sort((a, b) => b.wins - a.wins || b.totalKills - a.totalKills);
         dom.victoryStandings.innerHTML = sorted.map((p, i) => `
           <div class="vs-row">
-            <span>${i + 1}. ${(C.WEAPONS[p.weaponId] || C.WEAPONS.sword).icon} ${escapeHtml(p.name)}</span>
+            <span>${i + 1}. ${(C.TOPS[p.topId] || C.TOPS.balance).icon} ${escapeHtml(p.name)}</span>
             <span>🏆 ${p.wins} • 💀 ${p.totalKills}</span>
           </div>
         `).join('');
@@ -646,19 +615,24 @@ RB.Game = (() => {
     const sorted = [...match.players].sort((a, b) => b.wins - a.wins || (b.alive ? 1 : 0) - (a.alive ? 1 : 0));
     dom.scoreboardList.innerHTML = sorted.map(p => {
       const col = C.COLORS[p.colorIdx].hex;
-      const wIco = (C.WEAPONS[p.weaponId] || C.WEAPONS.sword).icon;
+      const tIco = (C.TOPS[p.topId] || C.TOPS.balance).icon;
       const isMe = p.id === localPlayerId;
       let pips = '';
       for (let i = 0; i < match.targetWins; i++) pips += `<span class="pip ${i < p.wins ? 'won' : ''}"></span>`;
       const statusIcon = p.alive ? '' : (p.isGhost ? ' 👻' : ' ☠️');
       return `<div class="sb-row ${isMe ? 'me' : ''} ${p.alive ? '' : 'dead'}">
-        <span class="sb-name"><span class="sb-dot" style="background:${col}"></span>${wIco} ${escapeHtml(p.name)}${statusIcon}</span>
+        <span class="sb-name"><span class="sb-dot" style="background:${col}"></span>${tIco} ${escapeHtml(p.name)}${statusIcon}</span>
         <span class="sb-pips">${pips}</span>
       </div>`;
     }).join('');
 
     if (localPlayer) {
       dom.ghostBanner.classList.toggle('hidden', !localPlayer.isGhost);
+
+      const spd = Math.round(Combat.hypot(localPlayer.vx, localPlayer.vy));
+      dom.speedValue.textContent = spd;
+      dom.speedValue.style.color = spd > 700 ? '#fb923c' : (spd > 420 ? '#c084fc' : '#67e8f9');
+      dom.speedFill.style.width = Math.min(100, (spd / 1150) * 100) + '%';
 
       const inst = Math.round(localPlayer.instability);
       dom.instValue.textContent = `${inst}%`;
@@ -674,20 +648,12 @@ RB.Game = (() => {
       }
       dom.myPassivesBar.innerHTML = pHtml;
 
-      const wSpec = C.WEAPONS[localPlayer.weaponId] || C.WEAPONS.sword;
-      const cdM = Math.pow(0.78, localPlayer.passives.haste || 0);
-
-      dom.iconLmb.textContent = wSpec.icon;
-      dom.nameLmb.textContent = wSpec.name;
-      setSlotCD(dom.slotLmb, dom.cdLmb, localPlayer.lmbCd, (wSpec.cd + wSpec.windup) * cdM);
-
-      dom.iconRmb.textContent = wSpec.specIcon;
-      dom.nameRmb.textContent = wSpec.specName;
-      setSlotCD(dom.slotRmb, dom.cdRmb, localPlayer.rmbCd, wSpec.specCd * cdM);
+      dom.slotLmb.classList.toggle('active-hold', !!localPlayer.revving);
+      dom.slotRmb.classList.toggle('active-hold', !!localPlayer.braking);
 
       const maxDash = 1 + (localPlayer.passives.extraDash || 0);
-      dom.nameSpace.textContent = maxDash > 1 ? `Рывок (${localPlayer.dashCharges})` : 'Рывок';
-      const dashInt = C.DASH_CD * Math.pow(0.8, localPlayer.passives.extraDash || 0) * cdM;
+      dom.nameSpace.textContent = maxDash > 1 ? `Таран (${localPlayer.dashCharges})` : 'Таран';
+      const dashInt = C.DASH_CD * Math.pow(0.8, localPlayer.passives.extraDash || 0);
       const dashRemain = localPlayer.dashCharges > 0 ? 0 : Math.max(0, dashInt - localPlayer.dashRecharge);
       setSlotCD(dom.slotSpace, dom.cdSpace, dashRemain, dashInt);
 
@@ -696,7 +662,7 @@ RB.Game = (() => {
         dom.slotE.classList.remove('locked');
         dom.iconE.textContent = eSpec.icon;
         dom.nameE.textContent = eSpec.name;
-        setSlotCD(dom.slotE, dom.cdE, localPlayer.eCd, eSpec.cd * cdM);
+        setSlotCD(dom.slotE, dom.cdE, localPlayer.eCd, eSpec.cd);
       } else {
         dom.slotE.classList.add('locked');
         dom.slotE.classList.remove('ready');
@@ -734,8 +700,9 @@ RB.Game = (() => {
           if (!p.alive && !p.isGhost) continue;
           p.x += p.vx * rawDt * 0.4;
           p.y += p.vy * rawDt * 0.4;
+          p.spinAngle += (10 + Combat.hypot(p.vx, p.vy) * 0.025) * rawDt;
           p.trail.push({ x: p.x, y: p.y });
-          if (p.trail.length > 10) p.trail.shift();
+          if (p.trail.length > 14) p.trail.shift();
         }
       } else {
         if (!isMenu && lp) lp.input = readLocalInput();

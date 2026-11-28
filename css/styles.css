@@ -757,6 +757,15 @@ input[type="text"]:focus, select:focus {
   transition: width 0.08s linear;
 }
 
+.speed-val { color: #67e8f9; }
+.speed-fill { background: linear-gradient(90deg, #22d3ee, #a855f7, #fb923c); }
+
+.skill-slot.active-hold {
+  border-color: #fde047 !important;
+  background: rgba(251, 146, 60, 0.28) !important;
+  box-shadow: 0 0 18px rgba(251, 191, 36, 0.5) !important;
+}
+
 .skills-dock { display: flex; gap: 8px; }
 
 .skill-slot {

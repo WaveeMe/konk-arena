@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>RiftBrawl.io — Арена Оружия и Раундов</title>
+  <title>RiftBrawl.io — Битва Волчков на Острове</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@500;700;800;900&family=JetBrains+Mono:wght@600;800&display=swap" rel="stylesheet" />
@@ -16,26 +16,26 @@
   <div id="menuOverlay" class="overlay visible">
     <div class="menu-shell">
       <div class="brand">
-        <div class="brand-badge">КОНКАРЕНА • БЛИЖНИЙ БОЙ × ROUNDS • P2P ОНЛАЙН</div>
-        <h1 class="brand-title">RIFT<span class="accent">BRAWL</span>.IO</h1>
-        <p class="brand-sub">Выбери оружие перед боем! Руби, коли, круши колонны, выбивай врагов в лаву и прокачивай билд между раундами.</p>
+        <div class="brand-badge">КОНКАРЕНА • БИТВА ВОЛЧКОВ × ROUNDS • P2P ОНЛАЙН</div>
+        <h1 class="brand-title">RIFT<span class="accent">SPIN</span>.IO</h1>
+        <p class="brand-sub">Управляй волчком курсором: чем выше скорость — тем хуже поворачиваемость и тем сокрушительнее таран! Выбивай всех в лаву и собирай апгрейды между раундами.</p>
       </div>
 
       <div class="menu-grid">
         <!-- Setup Panel -->
         <section class="panel">
           <div class="field">
-            <label>Выбери оружие</label>
-            <div id="weaponPicker" class="weapon-picker"></div>
+            <label>Выбери тип волчка</label>
+            <div id="topPicker" class="weapon-picker"></div>
           </div>
 
           <div class="field-row">
             <div class="field">
               <label for="nickInput">Твой позывной</label>
-              <input id="nickInput" type="text" maxlength="14" placeholder="Берсерк" autocomplete="off" />
+              <input id="nickInput" type="text" maxlength="14" placeholder="Торнадо" autocomplete="off" />
             </div>
             <div class="field">
-              <label>Цвет бойца</label>
+              <label>Цвет волчка</label>
               <div id="colorPicker" class="color-picker"></div>
             </div>
           </div>
@@ -61,10 +61,10 @@
 
           <label class="toggle-box" title="Выбывшие игроки летают призраками и могут пускать слабый ветер раз в 6с">
             <input id="ghostToggle" type="checkbox" checked />
-            <span>👻 Призраки после смерти (могут сдувать живых)</span>
+            <span>👻 Призраки после смерти (могут подталкивать живых)</span>
           </label>
 
-          <button id="btnPlaySolo" class="btn btn-primary">⚔️ В БОЙ (С БОТАМИ)</button>
+          <button id="btnPlaySolo" class="btn btn-primary">🌀 ЗАПУСТИТЬ ВОЛЧОК (С БОТАМИ)</button>
 
           <div class="divider"><span>ИГРАТЬ С ДРУЗЬЯМИ ОНЛАЙН (P2P)</span></div>
 
@@ -81,45 +81,45 @@
 
         <!-- Guide Panel -->
         <section class="panel guide-panel">
-          <div id="weaponDetailBox" class="weapon-detail"></div>
+          <div id="topDetailBox" class="weapon-detail"></div>
 
-          <h2>Управление</h2>
+          <h2>Управление волчком</h2>
           <div class="controls-list">
             <div class="ctrl-item">
-              <kbd>W A S D</kbd>
+              <kbd>МЫШЬ</kbd>
               <div>
-                <strong>Движение</strong>
-                <span>Осторожнее в ледяном секторе — там скользишь!</span>
+                <strong>Направление вращения</strong>
+                <span>Волчок сам стремится к курсору. На высокой скорости его сильно заносит — закладывай дуги!</span>
               </div>
             </div>
             <div class="ctrl-item">
-              <kbd>ЛКМ</kbd>
+              <kbd>ЛКМ (зажать)</kbd>
               <div>
-                <strong>Основная атака оружия</strong>
-                <span>Набивает Нестабильность и отталкивает. Одновременные удары — ⚔️ Парирование!</span>
+                <strong>Форсаж-разгон</strong>
+                <span>Раскручивает волчок на максимум для сокрушительного тарана (но поворачивать труднее!).</span>
               </div>
             </div>
             <div class="ctrl-item">
-              <kbd>ПКМ</kbd>
+              <kbd>ПКМ (зажать)</kbd>
               <div>
-                <strong>Спецудар оружия</strong>
-                <span>У каждого оружия свой уникальный приём (выпад, вихрь, таран, удар по земле).</span>
+                <strong>Тормоз-якорь</strong>
+                <span>Гасит занос и резко разворачивает волчок к курсору — идеально у края лавы!</span>
               </div>
             </div>
             <div class="ctrl-item">
               <kbd>ПРОБЕЛ / E</kbd>
               <div>
-                <strong>Рывок + Навык из драфта</strong>
-                <span>Уклоняйся от замахов и открывай Блинк, Крюк, Обмен местами, Грави-бомбу и Щит!</span>
+                <strong>Рывок-таран + Навык из драфта</strong>
+                <span>Взрывной рывок к курсору, а между раундами открывай Блинк, Крюк, Обмен, Грави и Зеркальный обод!</span>
               </div>
             </div>
           </div>
 
           <div class="feature-callout">
-            <div class="callout-icon">🃏</div>
+            <div class="callout-icon">💥</div>
             <div>
-              <strong>Рогалик-драфт между раундами</strong>
-              <p>После каждого раунда выбирай 1 из 3 карт (удлинение клинка, ударные волны, берсерк, вампиризм, новые навыки на <b>E</b>). Проигравшим — повышенный шанс на Эпик-карты!</p>
+              <strong>Физика столкновений</strong>
+              <p>Чем выше скорость в момент удара — тем <b>мощнее отбрасывает</b>! Кто летел быстрее и тяжелее, тот выбивает соперника в лаву или впечатывает сквозь колонну!</p>
             </div>
           </div>
         </section>
@@ -171,6 +171,12 @@
       </div>
 
       <div class="combat-dock">
+        <div class="instability-box">
+          <div class="inst-label">СКОРОСТЬ • ЗАНОС</div>
+          <div id="speedValue" class="inst-value speed-val">0</div>
+          <div class="inst-bar"><div id="speedFill" class="inst-fill speed-fill"></div></div>
+        </div>
+
         <div id="instabilityBox" class="instability-box">
           <div class="inst-label">НЕСТАБИЛЬНОСТЬ</div>
           <div id="instValue" class="inst-value">0%</div>
@@ -178,22 +184,22 @@
         </div>
 
         <div class="skills-dock">
-          <div class="skill-slot" id="slotLmb">
+          <div class="skill-slot ready" id="slotLmb">
             <span class="slot-key">ЛКМ</span>
-            <span class="slot-icon" id="iconLmb">⚔️</span>
-            <span class="slot-name" id="nameLmb">Меч</span>
+            <span class="slot-icon">🔥</span>
+            <span class="slot-name">Форсаж</span>
             <div class="slot-cd" id="cdLmb"></div>
           </div>
-          <div class="skill-slot" id="slotRmb">
+          <div class="skill-slot ready" id="slotRmb">
             <span class="slot-key">ПКМ</span>
-            <span class="slot-icon" id="iconRmb">⚡</span>
-            <span class="slot-name" id="nameRmb">Выпад</span>
+            <span class="slot-icon">⚓</span>
+            <span class="slot-name">Тормоз</span>
             <div class="slot-cd" id="cdRmb"></div>
           </div>
           <div class="skill-slot" id="slotSpace">
             <span class="slot-key">ПРОБЕЛ</span>
             <span class="slot-icon">💨</span>
-            <span class="slot-name" id="nameSpace">Рывок</span>
+            <span class="slot-name" id="nameSpace">Таран</span>
             <div class="slot-cd" id="cdSpace"></div>
           </div>
           <div class="skill-slot locked" id="slotE">
@@ -212,7 +218,7 @@
     <div class="draft-shell">
       <div class="draft-header">
         <div id="draftComebackBadge" class="comeback-badge hidden">🔥 КАМБЭК-БОНУС: ШАНС РЕДКИХ И ЭПИК-КАРТ ПОВЫШЕН!</div>
-        <h2 id="draftTitle">ВЫБЕРИ УСИЛЕНИЕ НА СЛЕДУЮЩИЙ РАУНД</h2>
+        <h2 id="draftTitle">ВЫБЕРИ АПГРЕЙД ВОЛЧКА НА СЛЕДУЮЩИЙ РАУНД</h2>
         <p id="draftSub">Нажми на карту или клавишу 1 / 2 / 3</p>
         <div class="draft-timer-wrap">
           <div id="draftTimerFill" class="draft-timer-fill"></div>

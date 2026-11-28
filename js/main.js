@@ -6,8 +6,8 @@
   const dom = {
     canvas: document.getElementById('gameCanvas'),
     menuOverlay: document.getElementById('menuOverlay'),
-    weaponPicker: document.getElementById('weaponPicker'),
-    weaponDetailBox: document.getElementById('weaponDetailBox'),
+    topPicker: document.getElementById('topPicker'),
+    topDetailBox: document.getElementById('topDetailBox'),
     nickInput: document.getElementById('nickInput'),
     winsSelect: document.getElementById('winsSelect'),
     botCountSelect: document.getElementById('botCountSelect'),
@@ -37,16 +37,14 @@
     killFeed: document.getElementById('killFeed'),
     centerAnnounce: document.getElementById('centerAnnounce'),
     ghostBanner: document.getElementById('ghostBanner'),
+    speedValue: document.getElementById('speedValue'),
+    speedFill: document.getElementById('speedFill'),
     instValue: document.getElementById('instValue'),
     instFill: document.getElementById('instFill'),
 
     slotLmb: document.getElementById('slotLmb'),
-    iconLmb: document.getElementById('iconLmb'),
-    nameLmb: document.getElementById('nameLmb'),
     cdLmb: document.getElementById('cdLmb'),
     slotRmb: document.getElementById('slotRmb'),
-    iconRmb: document.getElementById('iconRmb'),
-    nameRmb: document.getElementById('nameRmb'),
     cdRmb: document.getElementById('cdRmb'),
     slotSpace: document.getElementById('slotSpace'),
     nameSpace: document.getElementById('nameSpace'),
@@ -72,56 +70,53 @@
   };
 
   let selectedColor = 0;
-  let selectedWeapon = localStorage.getItem('rb_weapon') || 'sword';
-  if (!C.WEAPONS[selectedWeapon]) selectedWeapon = 'sword';
+  let selectedTop = localStorage.getItem('rb_top') || 'balance';
+  if (!C.TOPS[selectedTop]) selectedTop = 'balance';
 
   const savedNick = localStorage.getItem('rb_nick');
-  dom.nickInput.value = savedNick || ('Воин-' + Math.floor(10 + Math.random() * 89));
+  dom.nickInput.value = savedNick || ('Волчок-' + Math.floor(10 + Math.random() * 89));
   const savedColor = parseInt(localStorage.getItem('rb_color'), 10);
   if (!isNaN(savedColor) && savedColor >= 0 && savedColor < C.COLORS.length) {
     selectedColor = savedColor;
   }
 
-  function renderWeaponDetail(wid) {
-    const w = C.WEAPONS[wid] || C.WEAPONS.sword;
-    dom.weaponDetailBox.innerHTML = `
+  function renderTopDetail(tid) {
+    const t = C.TOPS[tid] || C.TOPS.balance;
+    dom.topDetailBox.innerHTML = `
       <div class="wd-head">
-        <span class="wd-ico">${w.icon}</span>
+        <span class="wd-ico">${t.icon}</span>
         <div>
-          <div class="wd-title">${w.name}</div>
-          <div class="wd-role">${w.role}</div>
+          <div class="wd-title">${t.name}</div>
+          <div class="wd-role">${t.role}</div>
         </div>
       </div>
-      <div class="wd-desc">${w.desc}</div>
-      <div class="wd-spec">${w.specDesc}</div>
+      <div class="wd-desc">${t.desc}</div>
       <div class="wd-stats">
-        <div class="wd-stat"><span>СКОРОСТЬ</span><div class="wd-bar"><span style="width:${w.stats.speed}%"></span></div></div>
-        <div class="wd-stat"><span>ДАЛЬНОСТЬ</span><div class="wd-bar"><span style="width:${w.stats.reach}%"></span></div></div>
-        <div class="wd-stat"><span>СИЛА УДАРА</span><div class="wd-bar"><span style="width:${w.stats.power}%"></span></div></div>
+        <div class="wd-stat"><span>СКОРОСТЬ</span><div class="wd-bar"><span style="width:${t.stats.speed}%"></span></div></div>
+        <div class="wd-stat"><span>УПРАВЛЯЕМОСТЬ</span><div class="wd-bar"><span style="width:${t.stats.control}%"></span></div></div>
+        <div class="wd-stat"><span>МАССА / УДАР</span><div class="wd-bar"><span style="width:${t.stats.mass}%"></span></div></div>
       </div>
     `;
   }
 
-  // Build 4-weapon picker
-  C.WEAPON_ORDER.forEach((wid) => {
-    const w = C.WEAPONS[wid];
+  C.TOP_ORDER.forEach((tid) => {
+    const t = C.TOPS[tid];
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'weapon-btn' + (wid === selectedWeapon ? ' active' : '');
-    btn.innerHTML = `<span class="w-ico">${w.icon}</span><span class="w-name">${w.name}</span><span class="w-tag">${w.tag}</span>`;
+    btn.className = 'weapon-btn' + (tid === selectedTop ? ' active' : '');
+    btn.innerHTML = `<span class="w-ico">${t.icon}</span><span class="w-name">${t.name}</span><span class="w-tag">${t.tag}</span>`;
     btn.addEventListener('click', () => {
-      selectedWeapon = wid;
-      localStorage.setItem('rb_weapon', wid);
-      dom.weaponPicker.querySelectorAll('.weapon-btn').forEach((el, idx) => {
-        el.classList.toggle('active', C.WEAPON_ORDER[idx] === wid);
+      selectedTop = tid;
+      localStorage.setItem('rb_top', tid);
+      dom.topPicker.querySelectorAll('.weapon-btn').forEach((el, idx) => {
+        el.classList.toggle('active', C.TOP_ORDER[idx] === tid);
       });
-      renderWeaponDetail(wid);
+      renderTopDetail(tid);
     });
-    dom.weaponPicker.appendChild(btn);
+    dom.topPicker.appendChild(btn);
   });
-  renderWeaponDetail(selectedWeapon);
+  renderTopDetail(selectedTop);
 
-  // Build color picker
   C.COLORS.forEach((col, idx) => {
     const sw = document.createElement('button');
     sw.type = 'button';
@@ -149,11 +144,11 @@
   }
 
   function getOpts() {
-    const nick = (dom.nickInput.value || '').trim().slice(0, 14) || 'Боец';
+    const nick = (dom.nickInput.value || '').trim().slice(0, 14) || 'Волчок';
     localStorage.setItem('rb_nick', nick);
     return {
       name: nick,
-      weaponId: selectedWeapon,
+      topId: selectedTop,
       targetWins: parseInt(dom.winsSelect.value, 10) || 3,
       botCount: parseInt(dom.botCountSelect.value, 10) || 0,
       ghostsEnabled: !!dom.ghostToggle.checked,
@@ -205,7 +200,7 @@
   const inviteRoom = params.get('room');
   if (inviteRoom) {
     dom.roomCodeInput.value = inviteRoom.toUpperCase().slice(0, 6);
-    setStatus(`Приглашение в комнату ${dom.roomCodeInput.value} — выбери оружие, ник и нажми «Войти»!`, false);
+    setStatus(`Приглашение в комнату ${dom.roomCodeInput.value} — выбери волчок, ник и нажми «Войти»!`, false);
   }
 
   G.init(dom.canvas, dom);

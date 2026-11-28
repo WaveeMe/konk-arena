@@ -13,151 +13,117 @@ RB.Config = {
   ICE_ANGLE_END: -Math.PI * 0.42,
 
   // Round & Draft timing
-  COUNTDOWN_TIME: 2.1,
+  COUNTDOWN_TIME: 2.0,
   ROUND_END_PAUSE: 2.3,
   DRAFT_TIME: 10.5,
 
-  // Player physics
-  PLAYER_RADIUS: 22,
-  MOVE_ACCEL: 2250,
-  ICE_ACCEL: 950,
-  GROUND_DRAG: 0.88,
-  ICE_DRAG: 0.982,
-  KNOCK_DRAG: 0.96,
-  MAX_SPEED: 1450,
+  // ================= SPINNING TOP PHYSICS =================
+  TOP_RADIUS: 25,
+  BASE_ACCEL: 880,         // always pulls/carves toward mouse cursor
+  REV_ACCEL_MULT: 1.58,    // LMB turbo rev boost
+  BASE_MAX_SPEED: 920,
+  REV_MAX_SPEED: 1240,
+  HARD_MAX_SPEED: 1680,    // after collisions / jump pads / ricochets
+  SPEED_DRIFT_REF: 840,    // higher speed => worse turn authority & wider drift!
+  BASE_DRAG: 0.992,        // spinning tops keep momentum smoothly!
+  BRAKE_DRAG: 0.885,       // RMB anchor brake kills drift for sharp turns
+  ICE_GRIP_MULT: 0.36,     // ice sector = wild slippery curves!
+
+  // Collision & Knockback
   WALL_SLAM_SPEED: 740,
   WALL_SLAM_LETHAL_INST: 110,
 
-  DASH_CD: 2.35,
-  DASH_IMPULSE: 700,
-  DASH_INVULN: 0.16,
+  DASH_CD: 2.4,
+  DASH_IMPULSE: 690,
 
   GHOST_GUST_CD: 6.0,
   GHOST_GUST_RADIUS: 230,
-  GHOST_GUST_FORCE: 290,
+  GHOST_GUST_FORCE: 310,
 
-  KILL_CREDIT_WINDOW: 4.8,
+  KILL_CREDIT_WINDOW: 5.0,
   HITSTOP_KILL: 0.065,
-  HITSTOP_HEAVY: 0.055,
-  HITSTOP_CLASH: 0.06,
+  HITSTOP_HEAVY: 0.058,
 
-  // ================= 4 MELEE WEAPONS =================
-  WEAPONS: {
-    sword: {
-      id: 'sword',
-      name: 'Меч',
-      icon: '⚔️',
-      tag: 'Быстрый',
-      role: 'Молниеносный дуэлянт',
-      desc: 'Быстрая серия взмахов с малым откатом и компактным радиусом. Легко давить врага и ловить на ошибках.',
-      specDesc: 'ПКМ — «Выпад-разрез»: стремительный рывок вперёд с ударом, отражающий вражеские атаки!',
-      specName: 'Выпад',
-      specIcon: '⚡',
-      specCd: 3.4,
-      stats: { speed: 95, reach: 52, power: 58 },
-
-      shape: 'arc',
-      windup: 0.055,
-      active: 0.12,
-      cd: 0.30,
-      reach: 96,
-      arc: 2.15,        // ~123 deg
-      kb: 380,
-      inst: 18,
-      lunge: 230,
-      pillarDmg: 1,
-      aiRange: 95
+  // ================= 4 SPINNING TOP ARCHETYPES =================
+  TOPS: {
+    balance: {
+      id: 'balance',
+      name: 'Классик',
+      icon: '🌀',
+      tag: 'Баланс',
+      role: 'Универсальный боевой волчок',
+      desc: 'Идеальный баланс между разгоном, управляемостью в поворотах и силой тарана.',
+      stats: { speed: 75, control: 80, mass: 75 },
+      radius: 25,
+      mass: 1.0,
+      accelMult: 1.0,
+      maxSpdMult: 1.0,
+      gripMult: 1.05,
+      bounceMult: 1.05,
+      blades: 3
     },
-    axe: {
-      id: 'axe',
-      name: 'Топор',
-      icon: '🪓',
-      tag: 'Взмах',
-      role: 'Широкий сокрушительный размах',
-      desc: 'Бьёт перед собой огромной широкой дугой — цепляет сразу нескольких врагов и сильно отбрасывает.',
-      specDesc: 'ПКМ — «Вихрь Секиры»: круговой взмах на 360°, раскидывающий всех вокруг!',
-      specName: 'Вихрь',
-      specIcon: '🌀',
-      specCd: 4.0,
-      stats: { speed: 62, reach: 82, power: 82 },
-
-      shape: 'arc',
-      windup: 0.14,
-      active: 0.15,
-      cd: 0.60,
-      reach: 132,
-      arc: 2.85,        // ~163 deg huge cleave!
-      kb: 560,
-      inst: 28,
-      lunge: 150,
-      pillarDmg: 2,
-      aiRange: 125
+    attack: {
+      id: 'attack',
+      name: 'Шквал',
+      icon: '⚡',
+      tag: 'Скорость',
+      role: 'Сверхбыстрый таранный волчок',
+      desc: 'Молниеносно набирает дикую скорость для сокрушительных таранов, но на пике его сильно заносит!',
+      stats: { speed: 100, control: 52, mass: 68 },
+      radius: 24,
+      mass: 0.9,
+      accelMult: 1.24,
+      maxSpdMult: 1.2,
+      gripMult: 0.78,
+      bounceMult: 1.15,
+      blades: 4
     },
-    spear: {
-      id: 'spear',
-      name: 'Копьё',
-      icon: '🔱',
-      tag: 'Точечно',
-      role: 'Дальнобойный снайпер ближнего боя',
-      desc: 'Бьёт узким, но очень длинным точечным уколом. Попадание самым остриём наносит КРИТ ×1.45!',
-      specDesc: 'ПКМ — «Пронзающий таран»: рывок вперёд с копьём, протаскивающий врага в лаву или колонну!',
-      specName: 'Таран',
-      specIcon: '☄️',
-      specCd: 3.8,
-      stats: { speed: 78, reach: 100, power: 72 },
-
-      shape: 'thrust',
-      windup: 0.08,
-      active: 0.13,
-      cd: 0.42,
-      reach: 164,
-      width: 28,
-      kb: 440,
-      inst: 22,
-      tipMult: 1.45,
-      lunge: 190,
-      pillarDmg: 1,
-      aiRange: 148
+    defense: {
+      id: 'defense',
+      name: 'Бастион',
+      icon: '🛡️',
+      tag: 'Масса',
+      role: 'Тяжёлый стальной волчок',
+      desc: 'Огромный вес и цепкое остриё: держит траекторию, почти не отлетает и сминает лёгких соперников.',
+      stats: { speed: 60, control: 92, mass: 100 },
+      radius: 28,
+      mass: 1.32,
+      accelMult: 0.88,
+      maxSpdMult: 0.9,
+      gripMult: 1.25,
+      bounceMult: 0.95,
+      blades: 6
     },
-    hammer: {
-      id: 'hammer',
-      name: 'Молот',
-      icon: '🔨',
-      tag: 'Удар',
-      role: 'Тяжёлый сокрушитель земли',
-      desc: 'Тяжёлый замах и оглушительный удар по площади перед собой. Крушит колонны с 1 удара и отправляет в космос!',
-      specDesc: 'ПКМ — «Сейсмический прыжок»: прыжок вперёд с ударом молота и огромной ударной волной!',
-      specName: 'Разлом',
-      specIcon: '💥',
-      specCd: 4.6,
-      stats: { speed: 38, reach: 74, power: 100 },
-
-      shape: 'slam',
-      windup: 0.24,
-      active: 0.13,
-      cd: 0.80,
-      reach: 84,        // distance to impact center in front of player
-      slamRadius: 82,   // AoE impact radius
-      kb: 760,
-      inst: 38,
-      lunge: 110,
-      pillarDmg: 3,     // 1-shots pillars!
-      aiRange: 130
+    ricochet: {
+      id: 'ricochet',
+      name: 'Пинбол',
+      icon: '💥',
+      tag: 'Отскок',
+      role: 'Пружинный волчок-рикошет',
+      desc: 'Безумные отскоки от колонн и соперников: каждое столкновение выстреливает врага ещё сильнее!',
+      stats: { speed: 82, control: 72, mass: 78 },
+      radius: 25,
+      mass: 0.98,
+      accelMult: 1.05,
+      maxSpdMult: 1.05,
+      gripMult: 0.94,
+      bounceMult: 1.32,
+      blades: 5
     }
   },
 
-  WEAPON_ORDER: ['sword', 'axe', 'spear', 'hammer'],
+  TOP_ORDER: ['balance', 'attack', 'defense', 'ricochet'],
 
   // ================= DRAFT ACTIVE SKILLS (Slot E) =================
   SKILLS: {
     mirror: {
       id: 'mirror',
-      name: 'Блок',
-      fullName: 'Зеркальный блок',
+      name: 'Обод',
+      fullName: 'Зеркальный обод',
       icon: '🪞',
       cd: 3.8,
-      duration: 0.55,
-      desc: 'На 0.55с ставит зеркальную стойку: вражеский удар или снаряд отбрасывает атакующего ×2!'
+      duration: 0.65,
+      desc: 'На 0.65с окутывает волчок золотым ободом: любое столкновение отбрасывает врага ×2.2 сильнее!'
     },
     swap: {
       id: 'swap',
@@ -165,7 +131,7 @@ RB.Config = {
       fullName: 'Обмен местами',
       icon: '🔄',
       cd: 5.0,
-      desc: 'Луч меняет тебя и врага позициями — топ-комбо над лавой!'
+      desc: 'Луч меняет тебя и врага местами — прыгни к лаве и свапнись с лидером!'
     },
     grav: {
       id: 'grav',
@@ -173,7 +139,7 @@ RB.Config = {
       fullName: 'Грави-бомба',
       icon: '🧲',
       cd: 5.4,
-      desc: 'Стягивает врагов в точку (прямо под топор или молот!), а затем взрывает!'
+      desc: 'Стягивает волчки в центр воронки (прямо под твой таран!), а потом взрывает!'
     },
     hook: {
       id: 'hook',
@@ -181,7 +147,7 @@ RB.Config = {
       fullName: 'Энерго-крюк',
       icon: '🪝',
       cd: 3.9,
-      desc: 'Хватает врага издалека и резко притягивает прямо под твоё оружие!'
+      desc: 'Цепляет вражеский волчок и дёргает его прямо навстречу твоему удару!'
     },
     blink: {
       id: 'blink',
@@ -189,11 +155,11 @@ RB.Config = {
       fullName: 'Телепорт',
       icon: '⚡',
       cd: 4.2,
-      desc: 'Мгновенный скачок к курсору (340px) — заход за спину или спасение над лавой!'
+      desc: 'Мгновенный скачок к курсору (340px) — спасение над лавой или резкий заход в бок!'
     }
   },
 
-  // ================= MELEE ROGUELIKE DRAFT POOL =================
+  // ================= SPINNING TOP DRAFT CARDS =================
   CARDS: [
     // Active E skills
     {
@@ -202,9 +168,9 @@ RB.Config = {
       skillId: 'mirror',
       rarity: 'rare',
       icon: '🪞',
-      title: 'Зеркальный блок',
+      title: 'Зеркальный обод',
       slotTag: 'АКТИВНЫЙ НАВЫК [E]',
-      desc: 'На 0.55с контратакует любой удар ближнего боя или снаряд, отшвыривая врага с ×2 силой!'
+      desc: 'На 0.65с любой враг, врезавшийся в тебя, улетает в ×2.2 раза сильнее!'
     },
     {
       id: 'card_swap',
@@ -224,7 +190,7 @@ RB.Config = {
       icon: '🧲',
       title: 'Грави-бомба',
       slotTag: 'АКТИВНЫЙ НАВЫК [E]',
-      desc: 'Стягивает всех врагов в одну точку (под удар молота/топора!), а затем разносит взрывом!'
+      desc: 'Стягивает вражеские волчки в точку, а затем разносит их взрывом!'
     },
     {
       id: 'card_hook',
@@ -234,7 +200,7 @@ RB.Config = {
       icon: '🪝',
       title: 'Энерго-крюк',
       slotTag: 'АКТИВНЫЙ НАВЫК [E]',
-      desc: 'Притягивает убегающего врага прямо в радиус твоего оружия!'
+      desc: 'Дёргает врага к тебе на полной скорости прямо под столкновение!'
     },
     {
       id: 'card_blink',
@@ -244,59 +210,69 @@ RB.Config = {
       icon: '⚡',
       title: 'Блинк-телепорт',
       slotTag: 'АКТИВНЫЙ НАВЫК [E]',
-      desc: 'Мгновенный телепорт к курсору: спасение над лавой или молниеносный удар в спину!'
+      desc: 'Мгновенный телепорт к курсору: спасайся над лавой и режь траектории!'
     },
 
-    // Melee Passive Mutators (Stackable!)
+    // Stackable Top Mutators!
     {
-      id: 'card_reach',
+      id: 'card_turbo',
       kind: 'passive',
-      passiveKey: 'reach',
+      passiveKey: 'turbo',
       rarity: 'rare',
-      icon: '📏',
-      title: 'Длинный клинок',
-      slotTag: 'МУТАТОР ОРУЖИЯ • СТАКАЕТСЯ',
-      desc: '+22% к дальности, ширине и радиусу всех ударов твоего оружия!'
+      icon: '🚀',
+      title: 'Турбо-мотор',
+      slotTag: 'АПГРЕЙД ВОЛЧКА • СТАКАЕТСЯ',
+      desc: '+20% к ускорению и максимальной скорости (удар сильнее, но заносит дико!).'
     },
     {
-      id: 'card_wave',
+      id: 'card_mass',
       kind: 'passive',
-      passiveKey: 'slashWave',
-      rarity: 'epic',
-      icon: '🌪️',
-      title: 'Волна клинка',
-      slotTag: 'МУТАТОР ОРУЖИЯ • СТАКАЕТСЯ',
-      desc: 'Каждый удар оружием дополнительно выпускает перед собой режущую энерго-волну!'
-    },
-    {
-      id: 'card_crusher',
-      kind: 'passive',
-      passiveKey: 'crusher',
+      passiveKey: 'heavy',
       rarity: 'rare',
-      icon: '💥',
-      title: 'Сокрушитель',
-      slotTag: 'МУТАТОР ОРУЖИЯ • СТАКАЕТСЯ',
-      desc: '+30% к силе отталкивания оружия и +1 урон по разрушаемым колоннам!'
+      icon: '🪨',
+      title: 'Стальная масса',
+      slotTag: 'АПГРЕЙД ВОЛЧКА • СТАКАЕТСЯ',
+      desc: '+28% к массе волчка: ты продавливаешь врагов и на 22% меньше отлетаешь!'
     },
     {
-      id: 'card_haste',
+      id: 'card_grip',
       kind: 'passive',
-      passiveKey: 'haste',
+      passiveKey: 'grip',
       rarity: 'common',
-      icon: '⏱️',
-      title: 'Бешеный темп',
-      slotTag: 'ПАССИВКА • СТАКАЕТСЯ',
-      desc: 'Атаки оружием, замах и перезарядка всех навыков ускорены на 22%!'
+      icon: '🛞',
+      title: 'Цепкое остриё',
+      slotTag: 'АПГРЕЙД ВОЛЧКА • СТАКАЕТСЯ',
+      desc: '+32% управляемость на высокой скорости — легче закладывать крутые виражи!'
     },
     {
-      id: 'card_berserk',
+      id: 'card_spikes',
       kind: 'passive',
-      passiveKey: 'berserk',
+      passiveKey: 'spiky',
       rarity: 'epic',
-      icon: '🔥',
-      title: 'Ярость берсерка',
-      slotTag: 'ПАССИВКА • СТАКАЕТСЯ',
-      desc: 'Чем выше твоя Нестабильность, тем сильнее ты бьёшь (до +65% отталкивания) и быстрее бегаешь!'
+      icon: '⚙️',
+      title: 'Шипастый обод',
+      slotTag: 'АПГРЕЙД ВОЛЧКА • СТАКАЕТСЯ',
+      desc: '+32% к силе отталкивания и Нестабильности, которую ты наносишь при столкновении!'
+    },
+    {
+      id: 'card_pinball',
+      kind: 'passive',
+      passiveKey: 'pinball',
+      rarity: 'rare',
+      icon: '🎱',
+      title: 'Супер-рикошет',
+      slotTag: 'АПГРЕЙД ВОЛЧКА • СТАКАЕТСЯ',
+      desc: 'Отскок от колонн и обелиска разгоняет твой волчок на +38% как в пинболе!'
+    },
+    {
+      id: 'card_shock',
+      kind: 'passive',
+      passiveKey: 'shock',
+      rarity: 'epic',
+      icon: '💥',
+      title: 'Взрывной контакт',
+      slotTag: 'АПГРЕЙД ВОЛЧКА • СТАКАЕТСЯ',
+      desc: 'Сильные столкновения создают ударную волну, раскидывающую всех рядом!'
     },
     {
       id: 'card_vamp',
@@ -304,9 +280,9 @@ RB.Config = {
       passiveKey: 'vamp',
       rarity: 'common',
       icon: '🩸',
-      title: 'Вампиризм',
-      slotTag: 'ПАССИВКА • СТАКАЕТСЯ',
-      desc: 'Каждое попадание оружием снимает -20% твоей Нестабильности!'
+      title: 'Вампиризм оборотов',
+      slotTag: 'АПГРЕЙД ВОЛЧКА • СТАКАЕТСЯ',
+      desc: 'Сильные столкновения охлаждают твой волчок, снимая -20% Нестабильности!'
     },
     {
       id: 'card_mine',
@@ -314,9 +290,9 @@ RB.Config = {
       passiveKey: 'dashMine',
       rarity: 'rare',
       icon: '💣',
-      title: 'Мина после рывка',
+      title: 'Мина после тарана',
       slotTag: 'МУТАТОР ПРОБЕЛА • СТАКАЕТСЯ',
-      desc: 'Каждый рывок оставляет за тобой взрывную мину для преследователей!'
+      desc: 'Каждый рывок Пробелом оставляет взрывную мину позади волчка!'
     },
     {
       id: 'card_doubledash',
@@ -324,19 +300,9 @@ RB.Config = {
       passiveKey: 'extraDash',
       rarity: 'epic',
       icon: '💨',
-      title: 'Двойной рывок',
+      title: 'Двойной таран',
       slotTag: 'МУТАТОР ПРОБЕЛА • СТАКАЕТСЯ',
-      desc: '+1 дополнительный заряд рывка и ускорение его отката на 20%!'
-    },
-    {
-      id: 'card_armor',
-      kind: 'passive',
-      passiveKey: 'armor',
-      rarity: 'common',
-      icon: '🛡️',
-      title: 'Каменный панцирь',
-      slotTag: 'ПАССИВКА • СТАКАЕТСЯ',
-      desc: 'Ты получаешь на 25% меньше отталкивания и крепче стоишь на ногах!'
+      desc: '+1 дополнительный заряд рывка Пробелом и ускорение отката на 20%!'
     }
   ],
 
@@ -356,7 +322,7 @@ RB.Config = {
   ],
 
   BOT_NAMES: [
-    'Берсерк', 'Валькирия', 'Копейщик', 'Молот', 'Клинок', 'Рифт',
-    'Фрост', 'Титан', 'Вулкан', 'Шквал', 'Секира', 'Страж'
+    'Торнадо', 'Циклон', 'Вихрь', 'Драгун', 'Пегас', 'Титан',
+    'Вулкан', 'Шквал', 'Буря', 'Импульс', 'Пинбол', 'Рифт'
   ]
 };

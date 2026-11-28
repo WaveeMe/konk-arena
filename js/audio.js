@@ -82,6 +82,20 @@ RB.Audio = (() => {
       tone('sine', 2240, 1680, 0.18, 0.14, 0.01);
       noise('highpass', 3000, 1200, 0.08, 0.12);
     },
+    playTopClash: (intensity = 0.5) => {
+      const k = Math.max(0.15, Math.min(1, intensity));
+      // Metallic Beyblade ring resonance + sub thump on heavy collisions!
+      tone('triangle', 920 + k * 900, 440 + k * 280, 0.1 + k * 0.14, 0.1 + k * 0.16);
+      tone('sine', 1650 + k * 900, 1100 + k * 500, 0.12 + k * 0.12, 0.07 + k * 0.1, 0.01);
+      if (k > 0.45) {
+        tone('sine', 160, 38, 0.24, k * 0.28);
+        noise('bandpass', 1800, 500, 0.12, k * 0.18);
+      }
+    },
+    playPinball: () => {
+      tone('sine', 640, 1480, 0.12, 0.16);
+      tone('triangle', 980, 1860, 0.1, 0.09, 0.02);
+    },
     playDash: () => noise('bandpass', 1100, 260, 0.16, 0.18),
     playWave: () => {
       tone('sine', 240, 80, 0.22, 0.2);

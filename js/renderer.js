@@ -648,116 +648,85 @@ RB.Renderer = (() => {
     return '#fb7185';
   }
 
-  function drawWeaponInHand(ctx, p, accentHex) {
-    const wid = p.weaponId || 'sword';
-    const atk = p.attack;
-    const reachScale = 1 + ((p.passives && p.passives.reach) || 0) * 0.16;
-
-    let rotOffset = 0.45;
-    let thrustOffset = 0;
-    let hotGlow = false;
-
-    if (atk) {
-      const sd = atk.swingDir || 1;
-      if (atk.phase === 'windup') {
-        const wProg = 1 - Math.max(0, atk.timer / Math.max(0.01, atk.windupDur));
-        hotGlow = true;
-        if (atk.shape === 'thrust') {
-          rotOffset = 0;
-          thrustOffset = -14 * wProg;
-        } else if (atk.shape === 'slam') {
-          rotOffset = -1.35 * wProg;
-          thrustOffset = -8 * wProg;
-        } else {
-          rotOffset = -sd * (1.25 * wProg + 0.4);
-        }
-      } else {
-        const aProg = 1 - Math.max(0, atk.timer / Math.max(0.01, atk.activeDur));
-        hotGlow = true;
-        if (atk.shape === 'spin') {
-          rotOffset = aProg * Math.PI * 2;
-        } else if (atk.shape === 'thrust') {
-          rotOffset = 0;
-          thrustOffset = Math.sin(aProg * Math.PI) * 62 * reachScale;
-        } else if (atk.shape === 'slam') {
-          rotOffset = -0.35 + aProg * 0.55;
-          thrustOffset = 18 * reachScale;
-        } else {
-          const halfArc = (atk.arc || 2.1) * 0.55;
-          rotOffset = sd * (-halfArc + aProg * halfArc * 2);
-        }
-      }
-    } else if (wid === 'spear') {
-      rotOffset = 0.08;
-    }
+  function drawSpinningTopBody(ctx, p, colHex, isMe, spd) {
+    const top = C.TOPS[p.topId] || C.TOPS.balance;
+    const blades = top.blades || 3;
+    const r = p.r;
+    const hyper = spd > 660 || p.revving;
 
     ctx.save();
-    ctx.rotate(rotOffset);
-    ctx.translate(thrustOffset, 0);
-    if (hotGlow) {
-      ctx.shadowColor = '#fde047';
-      ctx.shadowBlur = 16;
+    ctx.rotate(p.spinAngle || 0);
+
+    // Outer spin-blur halo when moving fast or revving!
+    if (spd > 360 || p.revving) {
+      const blurAlpha = Math.min(0.55, (spd - 300) / 1100 + (p.revving ? 0.2 : 0));
+      ctx.strokeStyle = hyper ? `rgba(251, 146, 60, ${blurAlpha})` : `rgba(103, 232, 249, ${blurAlpha})`;
+      ctx.lineWidth = hyper ? 6 : 4;
+      ctx.setLineDash([12, 10]);
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 6, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
     }
 
-    if (wid === 'sword') {
-      // ⚔️ Sleek gleaming broadsword
-      const len = 58 * reachScale;
-      ctx.fillStyle = '#fbbf24'; // crossguard
-      ctx.fillRect(p.r + 2, -10, 5, 20);
-      ctx.fillStyle = '#f8fafc'; // blade
+    // Metallic Beyblade outer attack/fusion ring with distinct blades!
+    ctx.shadowColor = hyper ? '#fb923c' : colHex;
+    ctx.shadowBlur = isMe ? 20 : 12;
+
+    ctx.beginPath();
+    const steps = blades * 2;
+    for (let i = 0; i < steps; i++) {
+      const a = (i / steps) * Math.PI * 2;
+      const isTip = i % 2 === 0;
+      const tipBoost = p.topId === 'attack' ? 7 : (p.topId === 'ricochet' ? 6 : (p.topId === 'defense' ? 3 : 5));
+      const rad = isTip ? r + tipBoost + (p.passives && p.passives.spiky ? 3 : 0) : r - 3;
+      const x = Math.cos(a) * rad;
+      const y = Math.sin(a) * rad;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+
+    const metalGrad = ctx.createRadialGradient(-4, -4, 4, 0, 0, r + 5);
+    metalGrad.addColorStop(0, '#f8fafc');
+    metalGrad.addColorStop(0.55, '#94a3b8');
+    metalGrad.addColorStop(1, '#334155');
+    ctx.fillStyle = metalGrad;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = p.braking ? '#67e8f9' : (hyper ? '#fde047' : '#e2e8f0');
+    ctx.stroke();
+
+    // Colored Energy Layer (inner spinning ring)
+    ctx.shadowBlur = 0;
+    const coreGrad = ctx.createRadialGradient(-3, -3, 2, 0, 0, r * 0.72);
+    coreGrad.addColorStop(0, '#ffffff');
+    coreGrad.addColorStop(0.42, colHex);
+    coreGrad.addColorStop(1, '#120b24');
+    ctx.fillStyle = coreGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rotating radial spokes so spin speed is super readable!
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+    ctx.lineWidth = 2.4;
+    for (let i = 0; i < blades; i++) {
+      const a = (i / blades) * Math.PI * 2;
       ctx.beginPath();
-      ctx.moveTo(p.r + 7, -4.5);
-      ctx.lineTo(p.r + 7 + len, 0);
-      ctx.lineTo(p.r + 7, 4.5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = accentHex;
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-    } else if (wid === 'axe') {
-      // 🪓 Heavy double-bearded Battle Axe
-      const len = 68 * reachScale;
-      ctx.fillStyle = '#78350f'; // shaft
-      ctx.fillRect(p.r - 4, -3, len, 6);
-      ctx.fillStyle = '#e2e8f0'; // huge crescent axe head
-      ctx.beginPath();
-      ctx.moveTo(p.r + len - 22, -4);
-      ctx.quadraticCurveTo(p.r + len + 4, -26, p.r + len + 10, 0);
-      ctx.quadraticCurveTo(p.r + len + 4, 26, p.r + len - 22, 4);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = hotGlow ? '#fde047' : accentHex;
-      ctx.lineWidth = 2.4;
-      ctx.stroke();
-    } else if (wid === 'spear') {
-      // 🔱 Long precision Spear with bright glowing tip
-      const len = 90 * reachScale;
-      ctx.fillStyle = '#92400e';
-      ctx.fillRect(p.r - 12, -2.5, len, 5);
-      // Sharp lance tip
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.moveTo(p.r - 12 + len, -7.5);
-      ctx.lineTo(p.r + 18 + len, 0);
-      ctx.lineTo(p.r - 12 + len, 7.5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = accentHex;
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    } else {
-      // 🔨 Massive Runed Warhammer
-      const len = 62 * reachScale;
-      ctx.fillStyle = '#713f12';
-      ctx.fillRect(p.r - 4, -3.5, len, 7);
-      ctx.fillStyle = hotGlow ? '#fb923c' : '#94a3b8';
-      ctx.strokeStyle = hotGlow ? '#fef08a' : '#f8fafc';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.roundRect(p.r + len - 14, -20, 24, 40, 5);
-      ctx.fill();
+      ctx.moveTo(Math.cos(a) * 6, Math.sin(a) * 6);
+      ctx.lineTo(Math.cos(a) * (r * 0.7), Math.sin(a) * (r * 0.7));
       ctx.stroke();
     }
+
+    // Center Face Bolt
+    ctx.fillStyle = isMe ? '#ffffff' : '#e2e8f0';
+    ctx.beginPath();
+    ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
 
     ctx.restore();
   }
@@ -765,17 +734,37 @@ RB.Renderer = (() => {
   function drawPlayer(ctx, match, p, localPlayer) {
     const col = C.COLORS[p.colorIdx] || C.COLORS[0];
     const isMe = localPlayer && p.id === localPlayer.id;
-
-    // Speed / knockback trail
     const spd = Math.hypot(p.vx, p.vy);
-    if (p.trail && p.trail.length > 2 && (spd > 420 || p.overdriveTimer > 0)) {
+
+    // Subtle cursor-lean arrow for local player
+    if (isMe && p.alive) {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.angle);
+      ctx.strokeStyle = p.braking ? 'rgba(34, 211, 238, 0.75)' : (p.revving ? 'rgba(251, 146, 60, 0.75)' : 'rgba(255, 255, 255, 0.35)');
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(p.r + 12, -7);
+      ctx.lineTo(p.r + 22, 0);
+      ctx.lineTo(p.r + 12, 7);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Braking sparks under tip!
+    if (p.braking && spd > 180 && Math.random() < 0.7) {
+      spawnParticles(p.x, p.y, '#67e8f9', 1, 60, 170, 1.5, 3.5, 0.22);
+    }
+
+    // Speed / Drift ribbon trail
+    if (p.trail && p.trail.length > 2 && (spd > 320 || p.overdriveTimer > 0)) {
       ctx.save();
       for (let i = 0; i < p.trail.length; i++) {
         const frac = (i + 1) / p.trail.length;
-        ctx.globalAlpha = frac * 0.28;
-        ctx.fillStyle = p.overdriveTimer > 0 ? '#fde047' : col.hex;
+        ctx.globalAlpha = frac * (spd > 680 ? 0.38 : 0.22);
+        ctx.fillStyle = (spd > 680 || p.overdriveTimer > 0) ? '#fb923c' : col.hex;
         ctx.beginPath();
-        ctx.arc(p.trail[i].x, p.trail[i].y, p.r * (0.4 + 0.55 * frac), 0, Math.PI * 2);
+        ctx.arc(p.trail[i].x, p.trail[i].y, p.r * (0.32 + 0.52 * frac), 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
@@ -786,12 +775,12 @@ RB.Renderer = (() => {
 
     // Overdrive aura
     if (p.overdriveTimer > 0) {
-      ctx.strokeStyle = 'rgba(251, 146, 60, 0.85)';
+      ctx.strokeStyle = 'rgba(251, 146, 60, 0.88)';
       ctx.lineWidth = 3.5;
       ctx.shadowColor = '#f97316';
       ctx.shadowBlur = 18;
       ctx.beginPath();
-      ctx.arc(0, 0, p.r + 10 + Math.sin(match.time * 14) * 2.5, 0, Math.PI * 2);
+      ctx.arc(0, 0, p.r + 12 + Math.sin(match.time * 14) * 2.5, 0, Math.PI * 2);
       ctx.stroke();
       ctx.shadowBlur = 0;
     }
@@ -802,11 +791,11 @@ RB.Renderer = (() => {
       ctx.strokeStyle = '#f43f5e';
       ctx.lineWidth = 5;
       ctx.beginPath();
-      ctx.arc(0, 0, p.r + 13, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * frac);
+      ctx.arc(0, 0, p.r + 15, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * frac);
       ctx.stroke();
     }
 
-    // 🪞 MIRROR SHIELD ACTIVE!
+    // 🪞 MIRROR RIM ACTIVE!
     if (p.mirrorTimer > 0) {
       ctx.save();
       ctx.strokeStyle = '#fef08a';
@@ -814,81 +803,29 @@ RB.Renderer = (() => {
       ctx.shadowColor = '#fde047';
       ctx.shadowBlur = 24;
       ctx.beginPath();
-      ctx.arc(0, 0, p.r + 12, 0, Math.PI * 2);
+      ctx.arc(0, 0, p.r + 13, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
 
-    // Telegraphed windup indicator on ground for Hammer Slam / Axe Cleave!
-    if (p.attack && p.attack.phase === 'windup') {
-      const atk = p.attack;
-      const wProg = 1 - Math.max(0, atk.timer / Math.max(0.01, atk.windupDur));
-      ctx.save();
-      ctx.rotate(atk.dirAngle);
-      if (atk.shape === 'slam') {
-        ctx.fillStyle = `rgba(251, 146, 60, ${0.12 + wProg * 0.22})`;
-        ctx.strokeStyle = `rgba(253, 224, 71, ${0.4 + wProg * 0.5})`;
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.arc(atk.reach, 0, atk.slamRadius, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        // Shrinking inner ring showing exact impact moment
-        ctx.beginPath();
-        ctx.arc(atk.reach, 0, atk.slamRadius * wProg, 0, Math.PI * 2);
-        ctx.stroke();
-      } else if (atk.shape === 'arc' && p.weaponId === 'axe') {
-        ctx.fillStyle = `rgba(251, 146, 60, ${0.08 + wProg * 0.14})`;
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.arc(0, 0, atk.reach, -atk.arc * 0.5, atk.arc * 0.5);
-        ctx.closePath();
-        ctx.fill();
-      }
-      ctx.restore();
-    }
+    // Draw the actual Spinning Top!
+    drawSpinningTopBody(ctx, p, col.hex, isMe, spd);
 
-    // Body rotated to aim (or attack direction during active swing)
-    ctx.save();
-    const facing = p.attack ? p.attack.dirAngle : p.angle;
-    ctx.rotate(facing);
-
-    // Draw Held Weapon with live windup/swing/thrust animation!
-    drawWeaponInHand(ctx, p, col.hex);
-
-    // Main orb body
-    ctx.shadowColor = col.hex;
-    ctx.shadowBlur = isMe ? 20 : 12;
-    const grad = ctx.createRadialGradient(-5, -5, 3, 0, 0, p.r);
-    grad.addColorStop(0, '#ffffff');
-    grad.addColorStop(0.4, col.hex);
-    grad.addColorStop(1, '#120b24');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(0, 0, p.r, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.shadowBlur = 0;
-    ctx.lineWidth = isMe ? 3 : 2;
-    ctx.strokeStyle = isMe ? '#ffffff' : 'rgba(255,255,255,0.75)';
-    ctx.stroke();
-    ctx.restore();
-
-    // Overhead Instability % (Smash-style!)
+    // Overhead Instability %
     const inst = Math.round(p.instability);
     ctx.textAlign = 'center';
     ctx.font = `900 ${inst >= 120 ? 15 : 13}px "JetBrains Mono", monospace`;
     ctx.lineWidth = 3.5;
     ctx.strokeStyle = 'rgba(8, 4, 14, 0.9)';
-    ctx.strokeText(`${inst}%`, 0, -p.r - 10);
+    ctx.strokeText(`${inst}%`, 0, -p.r - 12);
     ctx.fillStyle = instabilityColor(inst);
-    ctx.fillText(`${inst}%`, 0, -p.r - 10);
+    ctx.fillText(`${inst}%`, 0, -p.r - 12);
 
     // Nameplate
     ctx.font = isMe ? '800 13px "Exo 2", sans-serif' : '700 12px "Exo 2", sans-serif';
-    ctx.strokeText(p.name, 0, p.r + 18);
+    ctx.strokeText(p.name, 0, p.r + 20);
     ctx.fillStyle = isMe ? '#ffffff' : '#e9d5ff';
-    ctx.fillText(p.name, 0, p.r + 18);
+    ctx.fillText(p.name, 0, p.r + 20);
 
     ctx.restore();
   }
