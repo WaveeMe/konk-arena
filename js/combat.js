@@ -491,7 +491,7 @@ RB.Combat = (() => {
     }
 
     if (mirrorTriggered) {
-      match.events.push({ type: 'reflect', playerId: mirrorTriggered.id, x: mx, y: my });
+      match.events.push({ type: 'reflect', playerId: mirrorTriggered.id, x: mx, y: my, nx, ny });
     } else {
       match.events.push({
         type: 'top_clash',
@@ -499,8 +499,11 @@ RB.Combat = (() => {
         bId: b.id,
         x: mx,
         y: my,
+        nx,
+        ny,
+        force: Math.round(Math.max(pushA, pushB)),
         intensity,
-        mega: rawImpact > 380
+        mega: rawImpact > 360 || Math.max(pushA, pushB) > 760
       });
     }
   }

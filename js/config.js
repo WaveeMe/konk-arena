@@ -18,32 +18,32 @@ RB.Config = {
   DRAFT_TIME: 10.5,
 
   // ================= SPINNING TOP PHYSICS =================
-  TOP_RADIUS: 27,
-  BASE_ACCEL: 260,         // calm, weighty spin-up toward cursor
-  REV_ACCEL_MULT: 1.42,    // LMB turbo rev builds momentum steadily
-  BASE_MAX_SPEED: 420,
-  REV_MAX_SPEED: 580,
-  HARD_MAX_SPEED: 1120,    // strong readable knockback ceiling (no supersonic ping-pong!)
-  SPEED_DRIFT_REF: 560,    // gentle turn reduction matched to calm speed band
-  BASE_DRAG: 0.986,        // grounded stone friction with smooth glide
-  KNOCK_DRAG: 0.984,       // launched tops fly far, then settle naturally
-  BRAKE_DRAG: 0.895,       // RMB anchor brake slows smoothly & sharpens turn
-  ICE_GRIP_MULT: 0.5,
+  TOP_RADIUS: 29,
+  BASE_ACCEL: 680,         // snappy, responsive spin-up (zero sluggishness!)
+  REV_ACCEL_MULT: 1.52,    // LMB turbo rev charges to lethal speed in ~0.9s
+  BASE_MAX_SPEED: 495,     // calm, super readable cruising cap
+  REV_MAX_SPEED: 675,      // hot charged ramming speed cap
+  HARD_MAX_SPEED: 1240,    // explosive yet readable knockback ceiling
+  SPEED_DRIFT_REF: 640,    // gentle drift feel without losing control
+  BASE_DRAG: 0.980,        // crisp grounded grip + smooth heavy glide
+  KNOCK_DRAG: 0.985,       // dramatic knockback flight with clean settle
+  BRAKE_DRAG: 0.875,       // snappy RMB anchor brake with sparks!
+  ICE_GRIP_MULT: 0.48,
 
   // Collision & Knockback
-  WALL_SLAM_SPEED: 520,
-  WALL_SLAM_LETHAL_INST: 110,
+  WALL_SLAM_SPEED: 540,
+  WALL_SLAM_LETHAL_INST: 105,
 
-  DASH_CD: 2.6,
-  DASH_IMPULSE: 320,
+  DASH_CD: 2.35,
+  DASH_IMPULSE: 410,
 
   GHOST_GUST_CD: 6.0,
-  GHOST_GUST_RADIUS: 230,
-  GHOST_GUST_FORCE: 240,
+  GHOST_GUST_RADIUS: 240,
+  GHOST_GUST_FORCE: 280,
 
   KILL_CREDIT_WINDOW: 5.5,
-  HITSTOP_KILL: 0.075,
-  HITSTOP_HEAVY: 0.065,
+  HITSTOP_KILL: 0.095,
+  HITSTOP_HEAVY: 0.072,
 
   // ================= 4 SPINNING TOP ARCHETYPES =================
   TOPS: {
@@ -53,14 +53,14 @@ RB.Config = {
       icon: '🌀',
       tag: 'Баланс',
       role: 'Универсальный боевой волчок',
-      desc: 'Идеальный баланс между набором скорости, контролем в поворотах и силой столкновения.',
+      desc: 'Идеальный баланс между быстрым разгоном, контролем в поворотах и сочным ударом.',
       stats: { speed: 75, control: 82, mass: 75 },
-      radius: 27,
+      radius: 29,
       mass: 1.0,
       accelMult: 1.0,
       maxSpdMult: 1.0,
-      gripMult: 1.08,
-      bounceMult: 1.08,
+      gripMult: 1.1,
+      bounceMult: 1.1,
       blades: 3
     },
     attack: {
@@ -69,14 +69,14 @@ RB.Config = {
       icon: '⚡',
       tag: 'Скорость',
       role: 'Разгонный таранный волчок',
-      desc: 'Быстрее набирает высокую скорость для сокрушительных таранов, чуть шире дуга на максимуме.',
-      stats: { speed: 100, control: 64, mass: 70 },
-      radius: 26,
+      desc: 'Мгновенно накаляется до гипер-скорости для сокрушительных таранов, чуть шире дуга на пике.',
+      stats: { speed: 100, control: 68, mass: 70 },
+      radius: 28,
       mass: 0.92,
-      accelMult: 1.2,
-      maxSpdMult: 1.18,
-      gripMult: 0.86,
-      bounceMult: 1.18,
+      accelMult: 1.22,
+      maxSpdMult: 1.16,
+      gripMult: 0.88,
+      bounceMult: 1.2,
       blades: 4
     },
     defense: {
@@ -86,13 +86,13 @@ RB.Config = {
       tag: 'Масса',
       role: 'Тяжёлый стальной волчок',
       desc: 'Огромный вес и цепкое остриё: держит траекторию, меньше отлетает и сминает лёгких соперников.',
-      stats: { speed: 62, control: 94, mass: 100 },
-      radius: 30,
+      stats: { speed: 64, control: 94, mass: 100 },
+      radius: 32,
       mass: 1.34,
-      accelMult: 0.88,
+      accelMult: 0.9,
       maxSpdMult: 0.92,
-      gripMult: 1.24,
-      bounceMult: 1.02,
+      gripMult: 1.26,
+      bounceMult: 1.04,
       blades: 6
     },
     ricochet: {
@@ -102,13 +102,13 @@ RB.Config = {
       tag: 'Отскок',
       role: 'Пружинный волчок-рикошет',
       desc: 'Сверхмощные отскоки от колонн и соперников: каждое столкновение выстреливает врага ещё дальше!',
-      stats: { speed: 82, control: 76, mass: 78 },
-      radius: 27,
+      stats: { speed: 82, control: 78, mass: 78 },
+      radius: 29,
       mass: 0.98,
-      accelMult: 1.04,
+      accelMult: 1.05,
       maxSpdMult: 1.05,
-      gripMult: 0.98,
-      bounceMult: 1.35,
+      gripMult: 1.0,
+      bounceMult: 1.36,
       blades: 5
     }
   },

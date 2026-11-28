@@ -83,20 +83,27 @@ RB.Audio = (() => {
       noise('highpass', 3000, 1200, 0.08, 0.12);
     },
     playTopClash: (intensity = 0.5) => {
-      const k = Math.max(0.15, Math.min(1, intensity));
-      // Metallic Beyblade ring resonance + sub thump on heavy collisions!
-      tone('triangle', 920 + k * 900, 440 + k * 280, 0.1 + k * 0.14, 0.1 + k * 0.16);
-      tone('sine', 1650 + k * 900, 1100 + k * 500, 0.12 + k * 0.12, 0.07 + k * 0.1, 0.01);
-      if (k > 0.45) {
-        tone('sine', 160, 38, 0.24, k * 0.28);
-        noise('bandpass', 1800, 500, 0.12, k * 0.18);
+      const k = Math.max(0.18, Math.min(1, intensity));
+      // 1. Crisp forged-steel Beyblade harmonic ring ("ДЗЫЫЫНЬ!")
+      tone('triangle', 1080 + k * 950, 520 + k * 300, 0.14 + k * 0.18, 0.12 + k * 0.16);
+      tone('sine', 1960 + k * 1100, 1340 + k * 560, 0.16 + k * 0.16, 0.08 + k * 0.11, 0.008);
+      tone('sine', 2840 + k * 900, 2100, 0.11 + k * 0.1, 0.05 + k * 0.07, 0.015);
+      // 2. Crunchy metallic spark snap
+      noise('highpass', 2400 - k * 800, 900, 0.08 + k * 0.08, 0.08 + k * 0.16);
+      // 3. Chest-thumping sub-bass punch on solid/mega hits!
+      if (k > 0.35) {
+        tone('sine', 190 + k * 40, 36, 0.22 + k * 0.14, 0.16 + k * 0.22);
+        tone('triangle', 110, 42, 0.18, 0.14 * k);
       }
     },
     playPinball: () => {
-      tone('sine', 640, 1480, 0.12, 0.16);
-      tone('triangle', 980, 1860, 0.1, 0.09, 0.02);
+      tone('sine', 680, 1620, 0.13, 0.18);
+      tone('triangle', 1020, 2140, 0.12, 0.11, 0.02);
     },
-    playDash: () => noise('bandpass', 1100, 260, 0.16, 0.18),
+    playDash: () => {
+      noise('bandpass', 1400, 320, 0.18, 0.22);
+      tone('sine', 280, 580, 0.12, 0.13);
+    },
     playWave: () => {
       tone('sine', 240, 80, 0.22, 0.2);
       noise('lowpass', 1400, 240, 0.18, 0.14);

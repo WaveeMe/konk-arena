@@ -15,11 +15,22 @@ RB.Renderer = (() => {
   }
 
   const particles = [];
+  const sparks = [];   // directional streak sparks!
+  const skids = [];    // glowing grooves etched into island floor!
+  const flares = [];   // crisp 4-point impact star flares!
+  const debris = [];   // tumbling stone chunks from shattered pillars!
   const floatTexts = [];
-  const cam = { x: 0, y: 0, zoom: 0.88, shake: 0 };
+  const cam = { x: 0, y: 0, zoom: 0.94, zoomKick: 0, shake: 0, punchX: 0, punchY: 0, flash: 0, flashColor: '#fde047' };
 
   function addShake(amount) {
-    cam.shake = Math.min(28, cam.shake + amount);
+    cam.shake = Math.min(30, cam.shake + amount);
+  }
+
+  function punchCamera(dx, dy, mag, zoomKick = 0, flash = 0, flashColor = '#fde047') {
+    cam.punchX = Math.max(-36, Math.min(36, cam.punchX + dx * mag));
+    cam.punchY = Math.max(-36, Math.min(36, cam.punchY + dy * mag));
+    if (zoomKick > cam.zoomKick) cam.zoomKick = zoomKick;
+    if (flash > cam.flash) { cam.flash = flash; cam.flashColor = flashColor; }
   }
 
   function spawnParticles(x, y, color, count, minSp, maxSp, minR, maxR, life) {
@@ -38,20 +49,99 @@ RB.Renderer = (() => {
     }
   }
 
+  function spawnClashFX(x, y, nx, ny, intensity, mega) {
+    // 1. Crisp 4-point metallic star flare at contact point!
+    flares.push({
+      x, y,
+      r: 34 + intensity * (mega ? 72 : 44),
+      rot: Math.atan2(ny || 0, nx || 1) + (Math.random() - 0.5) * 0.4,
+      color: mega ? '#fef08a' : '#fed7aa',
+      life: mega ? 0.22 : 0.14,
+      maxLife: mega ? 0.22 : 0.14
+    });
+
+    // 2. Tangential metallic spark streaks spraying out from spinning rims!
+    const tangAng = Math.atan2(nx || 0, -(ny || 1));
+    const count = Math.floor(10 + intensity * (mega ? 26 : 16));
+    for (let i = 0; i < count; i++) {
+      const side = i % 2 === 0 ? 0 : Math.PI;
+      const a = tangAng + side + (Math.random() - 0.5) * 1.15;
+      const sp = 240 + Math.random() * (340 + intensity * 480);
+      sparks.push({
+        x, y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        len: 10 + Math.random() * (14 + intensity * 18),
+        color: i % 3 === 0 ? '#ffffff' : (mega ? '#fde047' : '#fb923c'),
+        life: 0.16 + Math.random() * 0.22,
+        maxLife: 0.34
+      });
+    }
+  }
+
+  function spawnDebris(x, y, count = 12) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 110 + Math.random() * 290;
+      debris.push({
+        x, y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        rot: Math.random() * 6.28,
+        vrot: (Math.random() - 0.5) * 14,
+        size: 6 + Math.random() * 10,
+        color: i % 3 === 0 ? '#94a3b8' : '#475569',
+        life: 0.65 + Math.random() * 0.45,
+        maxLife: 1.0
+      });
+    }
+  }
+
+  function addSkid(x1, y1, x2, y2, color, width = 4) {
+    if (skids.length > 260) skids.shift();
+    skids.push({ x1, y1, x2, y2, color, width, life: 1.35, maxLife: 1.35 });
+  }
+
   function addFloatText(x, y, text, color = '#fde047', size = 18) {
-    floatTexts.push({ x, y, vy: -64, text, color, size, life: 1.0, maxLife: 1.0 });
+    floatTexts.push({ x, y, vy: -72, text, color, size, life: 0.95, maxLife: 0.95 });
   }
 
   function updateEffects(dt) {
-    cam.shake = Math.max(0, cam.shake - dt * 44);
+    cam.shake = Math.max(0, cam.shake - dt * 46);
+    cam.punchX *= Math.pow(0.8, dt * 60);
+    cam.punchY *= Math.pow(0.8, dt * 60);
+    cam.zoomKick *= Math.pow(0.82, dt * 60);
+    cam.flash = Math.max(0, cam.flash - dt * 3.8);
+
     for (let i = particles.length - 1; i >= 0; i--) {
       const pt = particles[i];
-      pt.x += pt.vx * dt;
-      pt.y += pt.vy * dt;
-      pt.vx *= Math.pow(0.91, dt * 60);
-      pt.vy *= Math.pow(0.91, dt * 60);
+      pt.x += pt.vx * dt; pt.y += pt.vy * dt;
+      pt.vx *= Math.pow(0.91, dt * 60); pt.vy *= Math.pow(0.91, dt * 60);
       pt.life -= dt;
       if (pt.life <= 0) particles.splice(i, 1);
+    }
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const sp = sparks[i];
+      sp.x += sp.vx * dt; sp.y += sp.vy * dt;
+      sp.vx *= Math.pow(0.88, dt * 60); sp.vy *= Math.pow(0.88, dt * 60);
+      sp.life -= dt;
+      if (sp.life <= 0) sparks.splice(i, 1);
+    }
+    for (let i = skids.length - 1; i >= 0; i--) {
+      skids[i].life -= dt;
+      if (skids[i].life <= 0) skids.splice(i, 1);
+    }
+    for (let i = flares.length - 1; i >= 0; i--) {
+      flares[i].life -= dt;
+      if (flares[i].life <= 0) flares.splice(i, 1);
+    }
+    for (let i = debris.length - 1; i >= 0; i--) {
+      const d = debris[i];
+      d.x += d.vx * dt; d.y += d.vy * dt;
+      d.vx *= Math.pow(0.94, dt * 60); d.vy *= Math.pow(0.94, dt * 60);
+      d.rot += d.vrot * dt;
+      d.life -= dt;
+      if (d.life <= 0) debris.splice(i, 1);
     }
     for (let i = floatTexts.length - 1; i >= 0; i--) {
       const ft = floatTexts[i];
@@ -82,19 +172,19 @@ RB.Renderer = (() => {
     let targetZoom = 0.86;
 
     if (localPlayer && (localPlayer.alive || localPlayer.isGhost)) {
-      tx = localPlayer.x + localPlayer.vx * 0.1;
-      ty = localPlayer.y + localPlayer.vy * 0.1;
+      tx = localPlayer.x + localPlayer.vx * 0.12;
+      ty = localPlayer.y + localPlayer.vy * 0.12;
       const spd = Math.hypot(localPlayer.vx, localPlayer.vy);
-      targetZoom = (localPlayer.isGhost ? 0.76 : 0.9) - Math.min(0.18, spd / 4200);
+      targetZoom = (localPlayer.isGhost ? 0.8 : 0.96) - Math.min(0.14, spd / 3600);
     } else {
       const alive = match.players.find(p => p.alive);
       if (alive) { tx = alive.x; ty = alive.y; }
-      targetZoom = 0.78;
+      targetZoom = 0.82;
     }
 
-    cam.x += (tx - cam.x) * Math.min(1, dt * 7.5);
-    cam.y += (ty - cam.y) * Math.min(1, dt * 7.5);
-    cam.zoom += (targetZoom - cam.zoom) * Math.min(1, dt * 4.5);
+    cam.x += (tx - cam.x) * Math.min(1, dt * 8.0);
+    cam.y += (ty - cam.y) * Math.min(1, dt * 8.0);
+    cam.zoom += (targetZoom - cam.zoom) * Math.min(1, dt * 5.0);
   }
 
   function draw(ctx, canvas, match, localPlayer, isMenu) {
@@ -110,10 +200,11 @@ RB.Renderer = (() => {
     ctx.fillRect(0, 0, w, h);
 
     ctx.save();
-    const sx = cam.shake > 0 ? (Math.random() - 0.5) * cam.shake * 2 : 0;
-    const sy = cam.shake > 0 ? (Math.random() - 0.5) * cam.shake * 2 : 0;
+    const sx = (cam.shake > 0 ? (Math.random() - 0.5) * cam.shake * 2 : 0) + cam.punchX;
+    const sy = (cam.shake > 0 ? (Math.random() - 0.5) * cam.shake * 2 : 0) + cam.punchY;
+    const effZoom = cam.zoom * (1 + cam.zoomKick);
     ctx.translate(w * 0.5 + sx, h * 0.5 + sy);
-    ctx.scale(cam.zoom, cam.zoom);
+    ctx.scale(effZoom, effZoom);
     ctx.translate(-cam.x, -cam.y);
 
     // Animated magma cracks & drifting embers in lava
@@ -121,6 +212,9 @@ RB.Renderer = (() => {
 
     // Floating Island Platform + Biomes
     drawIsland(ctx, match);
+
+    // Glowing Skid / Drift Grooves etched on the arena floor!
+    drawSkids(ctx);
 
     // Jump Pads
     drawJumpPads(ctx, match);
@@ -130,6 +224,9 @@ RB.Renderer = (() => {
 
     // Destructible Pillars
     drawPillars(ctx, match);
+
+    // Tumbling shattered stone chunks
+    drawDebris(ctx);
 
     // Dash Mines & Gravity Bombs
     drawMinesAndBombs(ctx, match);
@@ -142,7 +239,7 @@ RB.Renderer = (() => {
 
     // Players (alive first, ghosts translucent on top)
     for (const p of match.players) {
-      if (p.alive) drawPlayer(ctx, match, p, localPlayer);
+      if (p.alive) drawPlayer(ctx, match, p, localPlayer, isMenu);
     }
     for (const p of match.players) {
       if (!p.alive && p.isGhost) drawGhost(ctx, match, p, localPlayer);
@@ -157,16 +254,36 @@ RB.Renderer = (() => {
       ctx.arc(pt.x, pt.y, pt.r * (0.4 + 0.6 * a), 0, Math.PI * 2);
       ctx.fill();
     }
+
+    // Directional Metallic Spark Streaks!
+    ctx.lineCap = 'round';
+    for (const sp of sparks) {
+      const a = Math.max(0, sp.life / sp.maxLife);
+      const speed = Math.hypot(sp.vx, sp.vy) || 1;
+      const dx = sp.vx / speed;
+      const dy = sp.vy / speed;
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = sp.color;
+      ctx.lineWidth = 2.6 * a + 0.8;
+      ctx.beginPath();
+      ctx.moveTo(sp.x, sp.y);
+      ctx.lineTo(sp.x - dx * sp.len * a, sp.y - dy * sp.len * a);
+      ctx.stroke();
+    }
     ctx.globalAlpha = 1;
+
+    // 4-Point Metallic Impact Star Flares!
+    drawFlares(ctx);
 
     // Floating Popups
     ctx.textAlign = 'center';
     for (const ft of floatTexts) {
       const a = Math.min(1, (ft.life / ft.maxLife) * 1.4);
+      const pop = ft.life > ft.maxLife * 0.82 ? 1.24 : 1.0;
       ctx.globalAlpha = a;
-      ctx.font = `900 ${ft.size}px "Exo 2", sans-serif`;
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = 'rgba(10, 4, 14, 0.88)';
+      ctx.font = `900 ${Math.round(ft.size * pop)}px "Exo 2", sans-serif`;
+      ctx.lineWidth = 4.5;
+      ctx.strokeStyle = 'rgba(10, 4, 14, 0.92)';
       ctx.strokeText(ft.text, ft.x, ft.y);
       ctx.fillStyle = ft.color;
       ctx.fillText(ft.text, ft.x, ft.y);
@@ -175,9 +292,88 @@ RB.Renderer = (() => {
 
     ctx.restore();
 
+    // Screen-space subtle impact flash vignette
+    if (cam.flash > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = cam.flash * 0.24;
+      ctx.fillStyle = cam.flashColor;
+      ctx.fillRect(0, 0, w, h);
+      ctx.restore();
+    }
+
     if (!isMenu) {
       drawMinimap(ctx, canvas, match, localPlayer);
     }
+  }
+
+  function drawSkids(ctx) {
+    if (skids.length === 0) return;
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (const sk of skids) {
+      const a = Math.max(0, sk.life / sk.maxLife);
+      ctx.globalAlpha = a * 0.48;
+      ctx.strokeStyle = sk.color;
+      ctx.lineWidth = sk.width * a;
+      ctx.beginPath();
+      ctx.moveTo(sk.x1, sk.y1);
+      ctx.lineTo(sk.x2, sk.y2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  function drawDebris(ctx) {
+    if (debris.length === 0) return;
+    ctx.save();
+    for (const d of debris) {
+      const a = Math.max(0, d.life / d.maxLife);
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.translate(d.x, d.y);
+      ctx.rotate(d.rot);
+      ctx.fillStyle = d.color;
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-d.size, -d.size * 0.6);
+      ctx.lineTo(d.size * 0.8, -d.size * 0.8);
+      ctx.lineTo(d.size, d.size * 0.7);
+      ctx.lineTo(-d.size * 0.5, d.size * 0.9);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function drawFlares(ctx) {
+    if (flares.length === 0) return;
+    ctx.save();
+    for (const fl of flares) {
+      const a = Math.max(0, fl.life / fl.maxLife);
+      const r = fl.r * (0.45 + 0.65 * (1 - a));
+      ctx.save();
+      ctx.translate(fl.x, fl.y);
+      ctx.rotate(fl.rot);
+      ctx.globalAlpha = a;
+      ctx.shadowColor = fl.color;
+      ctx.shadowBlur = 24;
+      ctx.fillStyle = '#ffffff';
+      // 4-point crisp star burst
+      for (let k = 0; k < 2; k++) {
+        ctx.rotate(Math.PI * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(-r, 0);
+        ctx.quadraticCurveTo(0, -r * 0.16, r, 0);
+        ctx.quadraticCurveTo(0, r * 0.16, -r, 0);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    ctx.restore();
   }
 
   function drawLavaEmbers(ctx, match) {
@@ -652,34 +848,46 @@ RB.Renderer = (() => {
     const top = C.TOPS[p.topId] || C.TOPS.balance;
     const blades = top.blades || 3;
     const r = p.r;
-    const hyper = spd > 410 || p.revving;
+    const heat = Math.max(0, Math.min(1, (spd - 260) / 360));
+    const hyper = spd > 430 || p.revving;
+
+    // 3D Floating Drop Shadow beneath the spinning top!
+    ctx.save();
+    ctx.fillStyle = 'rgba(4, 2, 10, 0.45)';
+    ctx.beginPath();
+    ctx.ellipse(5, 8, r * 1.04, r * 0.92, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
 
     ctx.save();
     ctx.rotate(p.spinAngle || 0);
 
-    // Outer spin-blur halo when moving fast or revving!
-    if (spd > 220 || p.revving) {
-      const blurAlpha = Math.min(0.55, (spd - 180) / 680 + (p.revving ? 0.2 : 0));
+    // Outer spin-blur energy ring when charged/revving!
+    if (heat > 0.1 || p.revving) {
+      const blurAlpha = Math.min(0.75, heat * 0.65 + (p.revving ? 0.22 : 0));
       ctx.strokeStyle = hyper ? `rgba(251, 146, 60, ${blurAlpha})` : `rgba(103, 232, 249, ${blurAlpha})`;
-      ctx.lineWidth = hyper ? 6 : 4;
-      ctx.setLineDash([12, 10]);
+      ctx.lineWidth = hyper ? 7 : 4.5;
+      ctx.shadowColor = hyper ? '#f97316' : '#22d3ee';
+      ctx.shadowBlur = hyper ? 18 : 10;
+      ctx.setLineDash([14, 10]);
       ctx.beginPath();
-      ctx.arc(0, 0, r + 6, 0, Math.PI * 2);
+      ctx.arc(0, 0, r + 7, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
+      ctx.shadowBlur = 0;
     }
 
     // Metallic Beyblade outer attack/fusion ring with distinct blades!
     ctx.shadowColor = hyper ? '#fb923c' : colHex;
-    ctx.shadowBlur = isMe ? 20 : 12;
+    ctx.shadowBlur = isMe ? (18 + heat * 14) : (10 + heat * 10);
 
     ctx.beginPath();
     const steps = blades * 2;
     for (let i = 0; i < steps; i++) {
       const a = (i / steps) * Math.PI * 2;
       const isTip = i % 2 === 0;
-      const tipBoost = p.topId === 'attack' ? 7 : (p.topId === 'ricochet' ? 6 : (p.topId === 'defense' ? 3 : 5));
-      const rad = isTip ? r + tipBoost + (p.passives && p.passives.spiky ? 3 : 0) : r - 3;
+      const tipBoost = p.topId === 'attack' ? 8 : (p.topId === 'ricochet' ? 6.5 : (p.topId === 'defense' ? 3.5 : 5.5));
+      const rad = isTip ? r + tipBoost + (p.passives && p.passives.spiky ? 3.5 : 0) : r - 3;
       const x = Math.cos(a) * rad;
       const y = Math.sin(a) * rad;
       if (i === 0) ctx.moveTo(x, y);
@@ -687,14 +895,21 @@ RB.Renderer = (() => {
     }
     ctx.closePath();
 
-    const metalGrad = ctx.createRadialGradient(-4, -4, 4, 0, 0, r + 5);
-    metalGrad.addColorStop(0, '#f8fafc');
-    metalGrad.addColorStop(0.55, '#94a3b8');
-    metalGrad.addColorStop(1, '#334155');
+    // Heated steel gradient: cool titanium -> glowing hot plasma orange at peak ram speed!
+    const metalGrad = ctx.createRadialGradient(-4, -4, 4, 0, 0, r + 6);
+    if (hyper) {
+      metalGrad.addColorStop(0, '#fffbeb');
+      metalGrad.addColorStop(0.55, '#fb923c');
+      metalGrad.addColorStop(1, '#7c2d12');
+    } else {
+      metalGrad.addColorStop(0, '#ffffff');
+      metalGrad.addColorStop(0.52, '#cbd5e1');
+      metalGrad.addColorStop(1, '#334155');
+    }
     ctx.fillStyle = metalGrad;
     ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = p.braking ? '#67e8f9' : (hyper ? '#fde047' : '#e2e8f0');
+    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = p.braking ? '#67e8f9' : (hyper ? '#fef08a' : '#f1f5f9');
     ctx.stroke();
 
     // Colored Energy Layer (inner spinning ring)
@@ -709,8 +924,8 @@ RB.Renderer = (() => {
     ctx.fill();
 
     // Rotating radial spokes so spin speed is super readable!
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
-    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+    ctx.lineWidth = 2.6;
     for (let i = 0; i < blades; i++) {
       const a = (i / blades) * Math.PI * 2;
       ctx.beginPath();
@@ -722,49 +937,91 @@ RB.Renderer = (() => {
     // Center Face Bolt
     ctx.fillStyle = isMe ? '#ffffff' : '#e2e8f0';
     ctx.beginPath();
-    ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
+    ctx.arc(0, 0, 7, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1.6;
     ctx.stroke();
 
     ctx.restore();
   }
 
-  function drawPlayer(ctx, match, p, localPlayer) {
+  function drawPlayer(ctx, match, p, localPlayer, isMenu) {
     const col = C.COLORS[p.colorIdx] || C.COLORS[0];
     const isMe = localPlayer && p.id === localPlayer.id;
     const spd = Math.hypot(p.vx, p.vy);
 
-    // Subtle cursor-lean arrow for local player
-    if (isMe && p.alive) {
+    // Etch glowing skid marks into the arena floor when braking, drifting fast, or knocked back!
+    if (p.trail && p.trail.length >= 2) {
+      const prev = p.trail[p.trail.length - 2];
+      const segD = Math.hypot(p.x - prev.x, p.y - prev.y);
+      if (segD > 2 && segD < 90) {
+        if (p.braking && spd > 130) {
+          addSkid(prev.x, prev.y, p.x, p.y, '#22d3ee', 5);
+        } else if (p.knockTimer > 0.08 && spd > 320) {
+          addSkid(prev.x, prev.y, p.x, p.y, '#fb923c', 6);
+        } else if (spd > 440) {
+          addSkid(prev.x, prev.y, p.x, p.y, col.hex, 3.5);
+        }
+      }
+    }
+
+    // Tactile cursor guiding line + lean chevron for local player!
+    if (isMe && !isMenu && p.alive && p.input) {
+      const dx = p.input.aimX - p.x;
+      const dy = p.input.aimY - p.y;
+      const distC = Math.hypot(dx, dy);
+      if (distC > p.r + 18) {
+        ctx.save();
+        const lineCol = p.braking ? 'rgba(34, 211, 238, 0.55)' : (p.revving ? 'rgba(251, 146, 60, 0.55)' : 'rgba(255, 255, 255, 0.22)');
+        ctx.strokeStyle = lineCol;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 8]);
+        ctx.beginPath();
+        ctx.moveTo(p.x + (dx / distC) * (p.r + 14), p.y + (dy / distC) * (p.r + 14));
+        ctx.lineTo(p.input.aimX, p.input.aimY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Crisp glowing target ring at cursor
+        ctx.strokeStyle = p.braking ? '#67e8f9' : (p.revving ? '#fde047' : 'rgba(255,255,255,0.55)');
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(p.input.aimX, p.input.aimY, p.revving ? 10 : 7, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.rotate(p.angle);
-      ctx.strokeStyle = p.braking ? 'rgba(34, 211, 238, 0.75)' : (p.revving ? 'rgba(251, 146, 60, 0.75)' : 'rgba(255, 255, 255, 0.35)');
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = p.braking ? '#67e8f9' : (p.revving ? '#fde047' : 'rgba(255, 255, 255, 0.5)');
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(p.r + 12, -7);
-      ctx.lineTo(p.r + 22, 0);
-      ctx.lineTo(p.r + 12, 7);
+      ctx.moveTo(p.r + 12, -8);
+      ctx.lineTo(p.r + 23, 0);
+      ctx.lineTo(p.r + 12, 8);
       ctx.stroke();
       ctx.restore();
     }
 
-    // Braking sparks under tip!
-    if (p.braking && spd > 180 && Math.random() < 0.7) {
-      spawnParticles(p.x, p.y, '#67e8f9', 1, 60, 170, 1.5, 3.5, 0.22);
+    // Braking & hyper-speed trailing sparks!
+    if (p.braking && spd > 130 && Math.random() < 0.85) {
+      spawnParticles(p.x, p.y, '#67e8f9', 1, 70, 190, 1.5, 3.5, 0.22);
+    } else if (spd > 440 && Math.random() < 0.55) {
+      spawnParticles(p.x, p.y, '#fde047', 1, 40, 130, 1.5, 3, 0.22);
     }
 
     // Speed / Drift ribbon trail
-    if (p.trail && p.trail.length > 2 && (spd > 220 || p.overdriveTimer > 0)) {
+    if (p.trail && p.trail.length > 2 && (spd > 210 || p.overdriveTimer > 0)) {
       ctx.save();
       for (let i = 0; i < p.trail.length; i++) {
         const frac = (i + 1) / p.trail.length;
-        ctx.globalAlpha = frac * (spd > 430 ? 0.38 : 0.22);
-        ctx.fillStyle = (spd > 430 || p.overdriveTimer > 0) ? '#fb923c' : col.hex;
+        ctx.globalAlpha = frac * (spd > 440 ? 0.44 : 0.24);
+        ctx.fillStyle = (spd > 440 || p.overdriveTimer > 0) ? '#fb923c' : col.hex;
         ctx.beginPath();
-        ctx.arc(p.trail[i].x, p.trail[i].y, p.r * (0.32 + 0.52 * frac), 0, Math.PI * 2);
+        ctx.arc(p.trail[i].x, p.trail[i].y, p.r * (0.34 + 0.56 * frac), 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
@@ -934,7 +1191,10 @@ RB.Renderer = (() => {
     draw,
     screenToWorld,
     addShake,
+    punchCamera,
     spawnParticles,
+    spawnClashFX,
+    spawnDebris,
     addFloatText
   };
 })();

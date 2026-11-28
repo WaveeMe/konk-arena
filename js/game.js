@@ -419,32 +419,46 @@ RB.Game = (() => {
         const k = ev.intensity || 0.4;
         if (!isMenu) {
           A.playTopClash(k);
-          R.addShake((involvesMe ? 13 : 6) * k);
-          if (k > 0.55 && involvesMe) hitstop = C.HITSTOP_HEAVY * k;
+          R.addShake((involvesMe ? 15 : 7) * k);
+          if (involvesMe && k > 0.35) {
+            R.punchCamera(ev.nx || 0, ev.ny || 0, 14 * k, k > 0.65 ? 0.048 : 0.022, ev.mega ? 0.55 : 0);
+            hitstop = Math.max(hitstop, ev.mega ? C.HITSTOP_HEAVY : 0.032 * k);
+          }
         }
-        const count = Math.floor(8 + k * 24);
-        R.spawnParticles(ev.x, ev.y, ev.mega ? '#fde047' : '#fb923c', count, 90, 240 + k * 280, 2, 3 + k * 3.5, 0.25 + k * 0.28);
-        R.spawnParticles(ev.x, ev.y, '#ffffff', Math.floor(count * 0.5), 110, 320, 1.5, 3, 0.22);
+        R.spawnClashFX(ev.x, ev.y, ev.nx, ev.ny, k, ev.mega);
+        const count = Math.floor(8 + k * 20);
+        R.spawnParticles(ev.x, ev.y, ev.mega ? '#fde047' : '#fb923c', count, 80, 220 + k * 240, 2, 3.5 + k * 3, 0.25 + k * 0.28);
         if (ev.mega) {
-          R.addFloatText(ev.x, ev.y - 26, '💥 МЕГА-ТАРАН!', '#fde047', 21);
+          R.addFloatText(ev.x, ev.y - 28, ev.force ? `💥 ${ev.force}!` : '💥 МЕГА-ТАРАН!', '#fde047', 23);
+        } else if (involvesMe && k > 0.45 && ev.force) {
+          R.addFloatText(ev.x, ev.y - 22, `${ev.force}`, '#fed7aa', 16);
         }
       } else if (ev.type === 'pinball') {
-        if (!isMenu) A.playPinball();
-        R.spawnParticles(ev.x, ev.y, '#67e8f9', 12, 80, 260, 2, 4.5, 0.3);
-        R.addFloatText(ev.x, ev.y - 18, '🎱 РИКОШЕТ!', '#67e8f9', 15);
+        if (!isMenu) {
+          A.playPinball();
+          R.addShake(5);
+        }
+        R.spawnClashFX(ev.x, ev.y, 1, 0, 0.55, false);
+        R.spawnParticles(ev.x, ev.y, '#67e8f9', 14, 90, 280, 2, 4.5, 0.32);
+        R.addFloatText(ev.x, ev.y - 18, '🎱 РИКОШЕТ!', '#67e8f9', 16);
       } else if (ev.type === 'dash') {
-        if (!isMenu && ev.playerId === me) A.playDash();
-        R.spawnParticles(ev.x, ev.y, '#67e8f9', 12, 60, 230, 2, 4.5, 0.3);
+        if (!isMenu && ev.playerId === me) {
+          A.playDash();
+          R.punchCamera(0, 0, 0, 0.025, 0);
+        }
+        R.spawnParticles(ev.x, ev.y, '#67e8f9', 16, 70, 260, 2, 5, 0.34);
       } else if (ev.type === 'skill_mirror') {
         if (!isMenu && ev.playerId === me) A.playMirror();
       } else if (ev.type === 'reflect') {
         if (!isMenu) {
           A.playReflect();
-          R.addShake(12);
+          R.addShake(15);
+          R.punchCamera(ev.nx || 0, ev.ny || 0, 18, 0.06, 0.65, '#fde047');
           hitstop = C.HITSTOP_HEAVY;
         }
-        R.spawnParticles(ev.x, ev.y, '#fde047', 24, 100, 360, 2.5, 5.5, 0.45);
-        R.addFloatText(ev.x, ev.y - 26, '🪞 ЗЕРКАЛЬНЫЙ УДАР ×2!', '#fde047', 20);
+        R.spawnClashFX(ev.x, ev.y, ev.nx, ev.ny, 1.0, true);
+        R.spawnParticles(ev.x, ev.y, '#fde047', 26, 100, 380, 2.5, 5.5, 0.48);
+        R.addFloatText(ev.x, ev.y - 28, '🪞 ЗЕРКАЛЬНЫЙ УДАР ×2!', '#fde047', 22);
       } else if (ev.type === 'skill_swap_cast') {
         if (!isMenu && ev.playerId === me) A.playSwap();
       } else if (ev.type === 'swap_hit') {
@@ -460,17 +474,20 @@ RB.Game = (() => {
         R.spawnParticles(ev.ox, ev.oy, '#fde047', 12, 50, 180, 2, 4, 0.3);
         R.spawnParticles(ev.x, ev.y, '#fde047', 12, 50, 180, 2, 4, 0.3);
       } else if (ev.type === 'explosion') {
-        if (!isMenu) { A.playExplosion(); R.addShake(ev.small ? 6 : 12); }
-        R.spawnParticles(ev.x, ev.y, '#fb923c', ev.small ? 14 : 26, 80, 360, 2.5, 6.5, 0.5);
+        if (!isMenu) { A.playExplosion(); R.addShake(ev.small ? 6 : 14); R.punchCamera(0, 0, 0, 0.035, 0.35, '#fb923c'); }
+        R.spawnClashFX(ev.x, ev.y, 1, 0, 0.85, true);
+        R.spawnParticles(ev.x, ev.y, '#fb923c', ev.small ? 14 : 28, 80, 380, 2.5, 6.5, 0.52);
       } else if (ev.type === 'jump_pad') {
-        if (!isMenu) A.playJumpPad();
-        R.spawnParticles(ev.x, ev.y, '#22d3ee', 16, 80, 260, 2.5, 5, 0.4);
+        if (!isMenu) { A.playJumpPad(); R.addShake(4); }
+        R.spawnParticles(ev.x, ev.y, '#22d3ee', 20, 90, 290, 2.5, 5.5, 0.42);
       } else if (ev.type === 'pillar_crack') {
-        R.spawnParticles(ev.x, ev.y, '#94a3b8', 9, 50, 180, 2, 4.5, 0.35);
+        R.spawnDebris(ev.x, ev.y, 5);
+        R.spawnParticles(ev.x, ev.y, '#cbd5e1', 10, 60, 190, 2, 4.5, 0.35);
       } else if (ev.type === 'pillar_break') {
-        if (!isMenu) { A.playPillarBreak(); R.addShake(11); }
-        R.spawnParticles(ev.x, ev.y, '#94a3b8', 24, 90, 340, 3, 8, 0.6);
-        R.spawnParticles(ev.x, ev.y, '#fb923c', 12, 60, 220, 2, 5, 0.45);
+        if (!isMenu) { A.playPillarBreak(); R.addShake(14); R.punchCamera(0, 0, 0, 0.035, 0.3, '#fb923c'); }
+        R.spawnDebris(ev.x, ev.y, 16);
+        R.spawnParticles(ev.x, ev.y, '#94a3b8', 24, 90, 360, 3, 8, 0.65);
+        R.spawnParticles(ev.x, ev.y, '#fb923c', 16, 70, 240, 2, 5, 0.48);
       } else if (ev.type === 'rune_spawn') {
         if (!isMenu) {
           A.playRune();
@@ -491,13 +508,16 @@ RB.Game = (() => {
       } else if (ev.type === 'kill') {
         if (!isMenu) {
           A.playKill();
-          R.addShake(15);
+          R.addShake(20);
+          R.punchCamera(0, 0, 0, 0.075, 0.75, '#f43f5e');
           hitstop = C.HITSTOP_KILL;
           addKillFeed(ev.text, ev.cause);
         }
-        R.spawnParticles(ev.x, ev.y, ev.color || '#fb923c', 32, 100, 440, 3, 7.5, 0.7);
-        R.spawnParticles(ev.x, ev.y, '#fde047', 18, 120, 360, 2, 5, 0.5);
-        R.addFloatText(ev.x, ev.y - 26, ev.cause === 'slam' ? '🧱 ПРОЛОМ!' : '🌋 В ЛАВУ!', '#fda4af', 22);
+        R.spawnClashFX(ev.x, ev.y, 1, 0, 1.0, true);
+        if (ev.cause === 'slam') R.spawnDebris(ev.x, ev.y, 18);
+        R.spawnParticles(ev.x, ev.y, ev.color || '#fb923c', 40, 110, 480, 3, 8, 0.78);
+        R.spawnParticles(ev.x, ev.y, '#fde047', 24, 140, 400, 2.5, 6, 0.58);
+        R.addFloatText(ev.x, ev.y - 30, ev.cause === 'slam' ? '🧱 ПРОЛОМ КОЛОННЫ!' : '🌋 ВЫБИТ В ЛАВУ!', '#fda4af', 24);
       } else if (ev.type === 'round_win' && !isMenu) {
         A.playRoundWin();
         showBanner(ev.winnerId ? `🏆 РАУНД ЗАБРАЛ: ${ev.winnerName}!` : '💥 НИЧЬЯ В РАУНДЕ!', false);
@@ -695,7 +715,11 @@ RB.Game = (() => {
       const lp = localPlayerId ? Combat.findPlayer(match, localPlayerId) : null;
 
       if (role === 'client') {
-        if (!isMenu) Net.clientTick(rawDt, readLocalInput());
+        if (!isMenu) {
+          const inp = readLocalInput();
+          if (lp) lp.input = inp;
+          Net.clientTick(rawDt, inp);
+        }
         for (const p of match.players) {
           if (!p.alive && !p.isGhost) continue;
           p.x += p.vx * rawDt * 0.4;
