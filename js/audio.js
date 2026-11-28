@@ -1,6 +1,6 @@
-window.RB = window.RB || {};
+window.SD = window.SD || {};
 
-RB.Audio = (() => {
+SD.Audio = (() => {
   let ctx = null;
   let muted = false;
   let noiseBuf = null;
@@ -59,106 +59,80 @@ RB.Audio = (() => {
     setMuted: (m) => { muted = !!m; },
     isMuted: () => muted,
 
-    playBolt: () => tone('triangle', 560, 210, 0.1, 0.12),
-    playSword: () => {
-      noise('highpass', 1800, 620, 0.1, 0.14);
-      tone('triangle', 680, 280, 0.08, 0.09);
+    // Razor Katana Iaido Dash-Slash ("SHING-WHOOSH!")
+    playKatana: () => {
+      noise('highpass', 2800, 680, 0.14, 0.22);
+      tone('sine', 1750, 740, 0.12, 0.11);
+      tone('triangle', 520, 180, 0.11, 0.1);
     },
-    playAxe: () => {
-      noise('bandpass', 720, 190, 0.17, 0.22);
-      tone('sawtooth', 260, 95, 0.15, 0.13);
+
+    // Steel Shuriken throw
+    playShuriken: () => {
+      noise('bandpass', 3200, 1400, 0.08, 0.14);
+      tone('triangle', 980, 420, 0.07, 0.09);
     },
-    playSpear: () => {
-      noise('highpass', 2400, 900, 0.09, 0.16);
-      tone('sine', 840, 360, 0.09, 0.12);
+
+    // Shuriken sticking into wood wall ("THWACK!")
+    playWallStick: () => {
+      tone('triangle', 260, 85, 0.06, 0.12);
+      noise('bandpass', 900, 320, 0.045, 0.11);
     },
-    playHammerSlam: () => {
-      tone('sine', 130, 32, 0.34, 0.34);
-      noise('lowpass', 780, 110, 0.28, 0.28);
-      tone('triangle', 220, 58, 0.2, 0.16);
+
+    // Parry stance activation (subtle steel chime)
+    playParryReady: () => {
+      tone('sine', 1240, 1680, 0.09, 0.08);
     },
-    playClash: () => {
-      tone('triangle', 1480, 920, 0.16, 0.18);
-      tone('sine', 2240, 1680, 0.18, 0.14, 0.01);
-      noise('highpass', 3000, 1200, 0.08, 0.12);
+
+    // ICONIC PARRY CLANG ("DZYYYYN!!")
+    playParrySuccess: () => {
+      tone('triangle', 1620, 1180, 0.28, 0.22);
+      tone('sine', 2480, 2120, 0.32, 0.16, 0.01);
+      tone('sine', 3320, 2900, 0.22, 0.1, 0.02);
+      noise('highpass', 3400, 1400, 0.1, 0.16);
+      tone('sine', 180, 48, 0.18, 0.2);
     },
-    playTopClash: (intensity = 0.5) => {
-      const k = Math.max(0.18, Math.min(1, intensity));
-      // 1. Crisp forged-steel Beyblade harmonic ring ("ДЗЫЫЫНЬ!")
-      tone('triangle', 1080 + k * 950, 520 + k * 300, 0.14 + k * 0.18, 0.12 + k * 0.16);
-      tone('sine', 1960 + k * 1100, 1340 + k * 560, 0.16 + k * 0.16, 0.08 + k * 0.11, 0.008);
-      tone('sine', 2840 + k * 900, 2100, 0.11 + k * 0.1, 0.05 + k * 0.07, 0.015);
-      // 2. Crunchy metallic spark snap
-      noise('highpass', 2400 - k * 800, 900, 0.08 + k * 0.08, 0.08 + k * 0.16);
-      // 3. Chest-thumping sub-bass punch on solid/mega hits!
-      if (k > 0.35) {
-        tone('sine', 190 + k * 40, 36, 0.22 + k * 0.14, 0.16 + k * 0.22);
-        tone('triangle', 110, 42, 0.18, 0.14 * k);
+
+    // Smoke bomb "POOF!"
+    playSmoke: () => {
+      tone('sine', 200, 60, 0.18, 0.16);
+      noise('lowpass', 1400, 220, 0.34, 0.22);
+    },
+
+    // Clone substitution pop ("Kawarimi!")
+    playClone: () => {
+      tone('triangle', 480, 960, 0.08, 0.12);
+      noise('bandpass', 1800, 500, 0.12, 0.14);
+    },
+
+    playClonePoof: () => {
+      tone('sine', 520, 160, 0.14, 0.16);
+      noise('bandpass', 1200, 300, 0.22, 0.18);
+    },
+
+    playBushRustle: () => {
+      noise('bandpass', 2400, 1100, 0.11, 0.06);
+    },
+
+    // Non-lethal 1 HP slice
+    playHit: () => {
+      tone('sawtooth', 260, 75, 0.12, 0.18);
+      noise('bandpass', 1500, 450, 0.11, 0.18);
+    },
+
+    // Lethal 2 HP / Stealth Execution Cut!
+    playKill: (stealth) => {
+      tone('sine', stealth ? 190 : 150, 30, 0.38, 0.34);
+      noise('highpass', 2200, 400, 0.22, 0.24);
+      if (stealth) {
+        tone('sine', 1480, 1980, 0.26, 0.12, 0.03);
+      } else {
+        tone('triangle', 440, 220, 0.18, 0.12, 0.02);
       }
     },
-    playPinball: () => {
-      tone('sine', 680, 1620, 0.13, 0.18);
-      tone('triangle', 1020, 2140, 0.12, 0.11, 0.02);
-    },
-    playDash: () => {
-      noise('bandpass', 1400, 320, 0.18, 0.22);
-      tone('sine', 280, 580, 0.12, 0.13);
-    },
-    playWave: () => {
-      tone('sine', 240, 80, 0.22, 0.2);
-      noise('lowpass', 1400, 240, 0.18, 0.14);
-    },
-    playMirror: () => {
-      tone('sine', 640, 1280, 0.12, 0.13);
-      tone('triangle', 960, 1600, 0.14, 0.08, 0.03);
-    },
-    playReflect: () => {
-      tone('sawtooth', 720, 1520, 0.16, 0.16);
-      tone('sine', 1200, 2100, 0.18, 0.12, 0.02);
-    },
-    playSwap: () => {
-      tone('sine', 300, 980, 0.14, 0.16);
-      tone('sine', 980, 320, 0.14, 0.14, 0.09);
-    },
-    playBlink: () => {
-      tone('square', 920, 320, 0.09, 0.1);
-      tone('sine', 420, 1340, 0.12, 0.13, 0.03);
-    },
-    playHook: () => tone('sawtooth', 420, 740, 0.12, 0.12),
-    playGravThrow: () => tone('sine', 280, 110, 0.22, 0.14),
-    playExplosion: () => {
-      tone('sine', 150, 34, 0.34, 0.28);
-      noise('lowpass', 950, 140, 0.3, 0.24);
-    },
-    playHit: (heavy) => {
-      tone('triangle', heavy ? 220 : 320, 70, 0.12, heavy ? 0.22 : 0.14);
-      noise('bandpass', 900, 300, 0.08, heavy ? 0.16 : 0.09);
-    },
-    playRicochet: () => tone('sine', 820, 1380, 0.08, 0.12),
-    playJumpPad: () => {
-      tone('sine', 240, 880, 0.2, 0.18);
-      tone('triangle', 360, 1100, 0.18, 0.1, 0.03);
-    },
-    playPillarBreak: () => {
-      tone('sawtooth', 120, 42, 0.28, 0.24);
-      noise('lowpass', 720, 110, 0.28, 0.26);
-    },
-    playRune: () => {
-      tone('sine', 520, 780, 0.12, 0.14);
-      tone('sine', 780, 1180, 0.18, 0.14, 0.08);
-    },
-    playGhostGust: () => noise('bandpass', 620, 260, 0.2, 0.11),
-    playKill: () => {
-      tone('sine', 175, 32, 0.42, 0.34);
-      noise('lowpass', 1200, 120, 0.34, 0.24);
-      tone('triangle', 440, 660, 0.14, 0.1, 0.05);
-    },
-    playCardPick: () => {
-      tone('sine', 540, 810, 0.1, 0.14);
-      tone('sine', 810, 1080, 0.14, 0.14, 0.06);
-    },
+
     playRoundWin: () => {
-      [523, 659, 784, 1046].forEach((f, i) => tone('triangle', f, f * 1.02, 0.22, 0.13, i * 0.08));
+      // Pentatonic Japanese shamisen/koto-style win chime!
+      [440, 587, 659, 880].forEach((f, i) => tone('triangle', f, f * 1.01, 0.28, 0.12, i * 0.09));
     }
   };
 })();

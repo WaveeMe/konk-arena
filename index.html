@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>RiftBrawl.io — Битва Волчков на Острове</title>
+  <title>ShadowDuel.io — Ниндзя-Арена на 1–2 HP</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@500;700;800;900&family=JetBrains+Mono:wght@600;800&display=swap" rel="stylesheet" />
@@ -12,114 +12,102 @@
 <body>
   <canvas id="gameCanvas"></canvas>
 
-  <!-- ================= MENU / LOBBY ================= -->
+  <!-- ================= MENU OVERLAY ================= -->
   <div id="menuOverlay" class="overlay visible">
     <div class="menu-shell">
       <div class="brand">
-        <div class="brand-badge">КОНКАРЕНА • БИТВА ВОЛЧКОВ × ROUNDS • P2P ОНЛАЙН</div>
-        <h1 class="brand-title">RIFT<span class="accent">SPIN</span>.IO</h1>
-        <p class="brand-sub">Управляй волчком курсором: чем выше скорость — тем хуже поворачиваемость и тем сокрушительнее таран! Выбивай всех в лаву и собирай апгрейды между раундами.</p>
+        <div class="brand-badge">ПРОТОТИП • 1–2 HP • СТЕЛС И МАЙНДГЕЙМЫ</div>
+        <h1 class="brand-title">SHADOW<span class="accent">DUEL</span>.IO</h1>
+        <p class="brand-sub">Ночной сад додзё, кусты, углы и смертельные поединки. Один точный удар из тени или идеальное парирование решают всё.</p>
       </div>
 
       <div class="menu-grid">
         <!-- Setup Panel -->
         <section class="panel">
           <div class="field">
-            <label>Выбери тип волчка</label>
-            <div id="topPicker" class="weapon-picker"></div>
+            <label for="nickInput">Имя синоби</label>
+            <input id="nickInput" type="text" maxlength="14" placeholder="Хандзо" autocomplete="off" />
           </div>
 
           <div class="field-row">
             <div class="field">
-              <label for="nickInput">Твой позывной</label>
-              <input id="nickInput" type="text" maxlength="14" placeholder="Торнадо" autocomplete="off" />
+              <label for="modeSelect">Режим</label>
+              <select id="modeSelect">
+                <option value="rounds" selected>⚔️ Раунды (до 3 побед)</option>
+                <option value="duel">🌕 Дуэль 1v1 (до 5 побед)</option>
+                <option value="endless">♾️ Бесконечная арена</option>
+              </select>
             </div>
             <div class="field">
-              <label>Цвет волчка</label>
+              <label for="diffSelect">Уровень врагов</label>
+              <select id="diffSelect">
+                <option value="easy">Новичок</option>
+                <option value="normal" selected>Синоби</option>
+                <option value="master">Мастер Теней</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field" id="botCountField">
+              <label for="botCountSelect">Ниндзя на карте</label>
+              <select id="botCountSelect">
+                <option value="3">4 ниндзя</option>
+                <option value="5" selected>6 ниндзя</option>
+                <option value="7">8 ниндзя (засады везде)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Цвет повязки</label>
               <div id="colorPicker" class="color-picker"></div>
             </div>
           </div>
 
-          <div class="field-row">
-            <div class="field">
-              <label for="winsSelect">Побед в матче</label>
-              <select id="winsSelect">
-                <option value="3" selected>До 3 побед</option>
-                <option value="5">До 5 побед</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="botCountSelect">Боты на острове</label>
-              <select id="botCountSelect">
-                <option value="0">0 (только друзья)</option>
-                <option value="3">3 бота</option>
-                <option value="5" selected>5 ботов</option>
-                <option value="7">7 ботов (мясорубка)</option>
-              </select>
-            </div>
+          <button id="btnPlay" class="btn btn-primary">🥷 ВЫЙТИ В НОЧНОЙ САД</button>
+
+          <div class="stealth-note">
+            <strong>👁️ Честный стелс:</strong> стены отбрасывают реальные тени, а в бамбуковых кустах и дыму враги тебя не видят — и <b>реально ведутся на твоего клона-обманку!</b>
           </div>
-
-          <label class="toggle-box" title="Выбывшие игроки летают призраками и могут пускать слабый ветер раз в 6с">
-            <input id="ghostToggle" type="checkbox" checked />
-            <span>👻 Призраки после смерти (могут подталкивать живых)</span>
-          </label>
-
-          <button id="btnPlaySolo" class="btn btn-primary">🌀 ЗАПУСТИТЬ ВОЛЧОК (С БОТАМИ)</button>
-
-          <div class="divider"><span>ИГРАТЬ С ДРУЗЬЯМИ ОНЛАЙН (P2P)</span></div>
-
-          <div class="multiplayer-box">
-            <button id="btnCreateRoom" class="btn btn-cyan">🌐 Создать комнату</button>
-            <div class="join-row">
-              <input id="roomCodeInput" type="text" maxlength="6" placeholder="КОД (напр. R4K9)" autocomplete="off" />
-              <button id="btnJoinRoom" class="btn btn-amber">Войти</button>
-            </div>
-          </div>
-
-          <div id="netStatus" class="net-status hidden"></div>
         </section>
 
-        <!-- Guide Panel -->
+        <!-- Controls Guide -->
         <section class="panel guide-panel">
-          <div id="topDetailBox" class="weapon-detail"></div>
-
-          <h2>Управление волчком</h2>
+          <h2>Арсенал Синоби (2 HP)</h2>
           <div class="controls-list">
             <div class="ctrl-item">
-              <kbd>МЫШЬ</kbd>
+              <kbd>W A S D</kbd>
               <div>
-                <strong>Направление вращения</strong>
-                <span>Волчок сам стремится к курсору. На высокой скорости его сильно заносит — закладывай дуги!</span>
+                <strong>Бесшумный шаг</strong>
+                <span>Прячься в кустах бамбука и за углами стен.</span>
               </div>
             </div>
             <div class="ctrl-item">
-              <kbd>ЛКМ (зажать)</kbd>
+              <kbd>ЛКМ</kbd>
               <div>
-                <strong>Форсаж-разгон</strong>
-                <span>Раскручивает волчок на максимум для сокрушительного тарана (но поворачивать труднее!).</span>
+                <strong>Рывок-удар катаной</strong>
+                <span>Мгновенный разрез (1 HP). <b>Из кустов, дыма или в спину — КАЗНЬ с 1 удара (2 HP)!</b> Убийство сбрасывает откат!</span>
               </div>
             </div>
             <div class="ctrl-item">
-              <kbd>ПКМ (зажать)</kbd>
+              <kbd>ПКМ</kbd>
               <div>
-                <strong>Тормоз-якорь</strong>
-                <span>Гасит занос и резко разворачивает волчок к курсору — идеально у края лавы!</span>
+                <strong>Сюрикен (3 заряда)</strong>
+                <span>Быстрый бросок на дистанции (1 HP). Втыкается в деревянные стены.</span>
               </div>
             </div>
             <div class="ctrl-item">
-              <kbd>ПРОБЕЛ / E</kbd>
+              <kbd>ПРОБЕЛ</kbd>
               <div>
-                <strong>Рывок-таран + Навык из драфта</strong>
-                <span>Взрывной рывок к курсору, а между раундами открывай Блинк, Крюк, Обмен, Грави и Зеркальный обод!</span>
+                <strong>Парирование (0.32с)</strong>
+                <span>Отбивает сюрикен обратно с <b>×2 силой (ваншот)</b> и оглушает врага, бросившегося с катаной!</span>
               </div>
             </div>
-          </div>
-
-          <div class="feature-callout">
-            <div class="callout-icon">💥</div>
-            <div>
-              <strong>Физика столкновений</strong>
-              <p>Чем выше скорость в момент удара — тем <b>мощнее отбрасывает</b>! Кто летел быстрее и тяжелее, тот выбивает соперника в лаву или впечатывает сквозь колонну!</p>
+            <div class="ctrl-item">
+              <kbd>Q / E</kbd>
+              <div>
+                <strong>Дымовая шашка [Q] • Клон-обманка [E]</strong>
+                <span>[Q] прячет в облаке дыма. [E] даёт невидимость и запускает вперёд двойника!</span>
+              </div>
             </div>
           </div>
         </section>
@@ -127,131 +115,113 @@
     </div>
   </div>
 
-  <!-- ================= P2P ROOM BANNER ================= -->
-  <div id="roomBanner" class="room-banner hidden">
-    <span id="roomBannerRole" class="pill">ХОСТ</span>
-    <span class="room-label">Комната: <strong id="roomBannerCode">----</strong></span>
-    <button id="btnCopyLink" class="btn-mini">📋 Скопировать ссылку</button>
-    <span id="roomPlayersCount" class="room-players">Игроков: 1</span>
-  </div>
-
   <!-- ================= IN-GAME HUD ================= -->
   <div id="hud" class="hud hidden">
+    <!-- Top Left -->
     <div class="hud-top-left">
       <div class="round-pill">
-        <span id="hudRoundNum">РАУНД 1</span>
+        <span id="hudModeInfo">РАУНД 1</span>
         <span class="sep">•</span>
-        <span id="hudTargetWins">ДО 3 ПОБЕД</span>
+        <span id="hudAliveInfo">ЖИВЫХ: 6</span>
       </div>
       <div class="hud-buttons">
         <button id="btnSound" class="icon-btn" title="Звук (M)">🔊</button>
         <button id="btnMenu" class="icon-btn" title="В меню (Esc)">☰ Меню</button>
       </div>
-      <div id="myPassivesBar" class="passives-bar"></div>
     </div>
 
+    <!-- Top Center -->
     <div class="hud-top-center">
-      <div id="phaseBadge" class="phase-badge">ОСТРОВ СТАБИЛЕН • ОБРУШЕНИЕ ЧЕРЕЗ 25с</div>
+      <div id="stealthBadge" class="stealth-badge hidden">🌿 СКРЫТ В ТЕНИ — УДАР КАТАНОЙ ВАНШОТИТ!</div>
+      <div id="moonBadge" class="moon-badge hidden">🌕 КРОВАВАЯ ЛУНА — ЗОНА СУЖАЕТСЯ!</div>
       <div id="bannerStack" class="banner-stack"></div>
     </div>
 
+    <!-- Top Right -->
     <div class="hud-top-right">
       <div class="scoreboard">
-        <div class="sb-title">🏆 ПОБЕДЫ В РАУНДАХ</div>
+        <div id="sbTitle" class="sb-title">🏮 ПОБЕДЫ В РАУНДАХ</div>
         <div id="scoreboardList" class="sb-list"></div>
       </div>
       <div id="killFeed" class="kill-feed"></div>
     </div>
 
-    <div id="centerAnnounce" class="center-announce hidden">3</div>
+    <!-- Center Big Announce -->
+    <div id="centerAnnounce" class="center-announce hidden">БОЙ!</div>
 
+    <!-- Bottom Center: 2-HP + 5 Ninja Skills -->
     <div class="hud-bottom-center">
-      <div id="ghostBanner" class="ghost-banner hidden">
-        👻 РЕЖИМ ПРИЗРАКА — Жми <b>ЛКМ</b> или <b>ПРОБЕЛ</b> чтобы пустить порыв ветра!
-      </div>
-
       <div class="combat-dock">
-        <div class="instability-box">
-          <div class="inst-label">СКОРОСТЬ • ЗАНОС</div>
-          <div id="speedValue" class="inst-value speed-val">0</div>
-          <div class="inst-bar"><div id="speedFill" class="inst-fill speed-fill"></div></div>
-        </div>
-
-        <div id="instabilityBox" class="instability-box">
-          <div class="inst-label">НЕСТАБИЛЬНОСТЬ</div>
-          <div id="instValue" class="inst-value">0%</div>
-          <div class="inst-bar"><div id="instFill" class="inst-fill"></div></div>
+        <div class="hp-box">
+          <div class="hp-label">ЗДОРОВЬЕ</div>
+          <div id="hpHearts" class="hp-hearts">
+            <span class="hp-gem full"></span>
+            <span class="hp-gem full"></span>
+          </div>
+          <div id="hudKillsSmall" class="hp-sub">Фраги: 0</div>
         </div>
 
         <div class="skills-dock">
-          <div class="skill-slot ready" id="slotLmb">
+          <div class="skill-slot ready" id="slotKatana">
             <span class="slot-key">ЛКМ</span>
-            <span class="slot-icon">🔥</span>
-            <span class="slot-name">Форсаж</span>
-            <div class="slot-cd" id="cdLmb"></div>
+            <span class="slot-icon">⚔️</span>
+            <span class="slot-name">Катана</span>
+            <div class="slot-cd" id="cdKatana"></div>
           </div>
-          <div class="skill-slot ready" id="slotRmb">
+          <div class="skill-slot ready" id="slotShuriken">
             <span class="slot-key">ПКМ</span>
-            <span class="slot-icon">⚓</span>
-            <span class="slot-name">Тормоз</span>
-            <div class="slot-cd" id="cdRmb"></div>
+            <span class="slot-icon">✴️</span>
+            <span class="slot-name" id="nameShuriken">Сюрикен (3)</span>
+            <div class="slot-cd" id="cdShuriken"></div>
           </div>
-          <div class="skill-slot" id="slotSpace">
+          <div class="skill-slot ready" id="slotParry">
             <span class="slot-key">ПРОБЕЛ</span>
+            <span class="slot-icon">🛡️</span>
+            <span class="slot-name">Парир</span>
+            <div class="slot-cd" id="cdParry"></div>
+          </div>
+          <div class="skill-slot ready" id="slotSmoke">
+            <span class="slot-key">Q</span>
             <span class="slot-icon">💨</span>
-            <span class="slot-name" id="nameSpace">Таран</span>
-            <div class="slot-cd" id="cdSpace"></div>
+            <span class="slot-name">Дым</span>
+            <div class="slot-cd" id="cdSmoke"></div>
           </div>
-          <div class="skill-slot locked" id="slotE">
+          <div class="skill-slot ready" id="slotClone">
             <span class="slot-key">E</span>
-            <span class="slot-icon" id="iconE">🔒</span>
-            <span class="slot-name" id="nameE">Из драфта</span>
-            <div class="slot-cd" id="cdE"></div>
+            <span class="slot-icon">👤</span>
+            <span class="slot-name">Клон</span>
+            <div class="slot-cd" id="cdClone"></div>
           </div>
         </div>
       </div>
     </div>
-  </div>
 
-  <!-- ================= ROGUELIKE DRAFT OVERLAY ================= -->
-  <div id="draftOverlay" class="overlay draft-overlay">
-    <div class="draft-shell">
-      <div class="draft-header">
-        <div id="draftComebackBadge" class="comeback-badge hidden">🔥 КАМБЭК-БОНУС: ШАНС РЕДКИХ И ЭПИК-КАРТ ПОВЫШЕН!</div>
-        <h2 id="draftTitle">ВЫБЕРИ АПГРЕЙД ВОЛЧКА НА СЛЕДУЮЩИЙ РАУНД</h2>
-        <p id="draftSub">Нажми на карту или клавишу 1 / 2 / 3</p>
-        <div class="draft-timer-wrap">
-          <div id="draftTimerFill" class="draft-timer-fill"></div>
-        </div>
-        <div id="draftTimerText" class="draft-timer-text">10.0с</div>
-      </div>
-
-      <div id="draftCards" class="draft-cards"></div>
-      <div id="draftWaitMsg" class="draft-wait hidden">✅ Выбор сделан! Ожидаем остальных игроков...</div>
+    <!-- Respawn / Spectate banner -->
+    <div id="deathToast" class="death-toast hidden">
+      <strong id="deathToastTitle">ВЫ ПАЛИ В БОЮ</strong>
+      <span id="deathToastSub">Возрождение через 2.0с...</span>
     </div>
   </div>
 
-  <!-- ================= MATCH VICTORY OVERLAY ================= -->
+  <!-- ================= MATCH OVER OVERLAY ================= -->
   <div id="victoryOverlay" class="overlay">
     <div class="victory-card">
-      <div class="victory-crown">👑</div>
-      <h2 id="victoryTitle">ЧЕМПИОН ОСТРОВА!</h2>
-      <p id="victorySub">Победил со счётом 3 раунда</p>
+      <div class="victory-crown">🏮</div>
+      <h2 id="victoryTitle">МАСТЕР ТЕНЕЙ!</h2>
+      <p id="victorySub">Победа в ночном саду</p>
       <div id="victoryStandings" class="victory-standings"></div>
       <div class="victory-actions">
-        <button id="btnRematch" class="btn btn-primary">🔄 Новый матч</button>
-        <button id="btnVictoryMenu" class="btn btn-cyan">☰ В главное меню</button>
+        <button id="btnRematch" class="btn btn-primary">⚔️ Новый матч</button>
+        <button id="btnVictoryMenu" class="btn btn-ghost">☰ В меню</button>
       </div>
     </div>
   </div>
 
-  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script src="js/config.js"></script>
   <script src="js/audio.js"></script>
-  <script src="js/arena.js"></script>
+  <script src="js/map.js"></script>
   <script src="js/combat.js"></script>
   <script src="js/ai.js"></script>
-  <script src="js/net.js"></script>
   <script src="js/renderer.js"></script>
   <script src="js/game.js"></script>
   <script src="js/main.js"></script>

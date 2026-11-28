@@ -1,39 +1,25 @@
-window.RB = window.RB || {};
+window.SD = window.SD || {};
 
-RB.Game = (() => {
-  const C = RB.Config;
-  const Combat = RB.Combat;
-  const AI = RB.AI;
-  const R = RB.Renderer;
-  const A = RB.Audio;
-  const Net = RB.Net;
+SD.Game = (() => {
+  const C = SD.Config;
+  const Combat = SD.Combat;
+  const AI = SD.AI;
+  const R = SD.Renderer;
+  const A = SD.Audio;
 
   let canvas = null;
   let ctx = null;
   let dom = {};
-  let match = null;
-  let localPlayerId = null;
+  let world = null;
+  let playerId = null;
   let isMenu = true;
   let hitstop = 0;
   let lastTime = 0;
   let uiAccum = 0;
-  let renderedDraftRound = -1;
-  let localPickedCardIdx = -1;
+  let lastMatchOpts = null;
 
   const keys = Object.create(null);
   const mouse = { sx: 0, sy: 0, left: false, right: false };
-
-  const PASSIVE_META = {
-    turbo:     { icon: '🚀', name: 'Турбо' },
-    heavy:     { icon: '🪨', name: 'Масса' },
-    grip:      { icon: '🛞', name: 'Зацеп' },
-    spiky:     { icon: '⚙️', name: 'Шипы' },
-    pinball:   { icon: '🎱', name: 'Пинбол' },
-    shock:     { icon: '💥', name: 'Взрыв' },
-    vamp:      { icon: '🩸', name: 'Вамп' },
-    dashMine:  { icon: '💣', name: 'Мина' },
-    extraDash: { icon: '💨', name: 'Таран' }
-  };
 
   function init(canvasEl, domRefs) {
     canvas = canvasEl;
@@ -43,7 +29,7 @@ RB.Game = (() => {
     resize();
     window.addEventListener('resize', resize);
     bindInput();
-    startAttractMatch();
+    startAttractWorld();
 
     lastTime = performance.now();
     requestAnimationFrame(loop);
@@ -57,19 +43,11 @@ RB.Game = (() => {
   function bindInput() {
     window.addEventListener('keydown', (e) => {
       A.unlock();
-      if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'SELECT')) {
-        return;
-      }
+      if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'SELECT')) return;
       keys[e.code] = true;
       if (e.code === 'Space') e.preventDefault();
       if (e.code === 'KeyM') toggleMute();
       if (e.code === 'Escape' && !isMenu) returnToMenu();
-
-      if (!isMenu && match && match.phase === 'draft') {
-        if (e.code === 'Digit1') pickDraftCard(0);
-        if (e.code === 'Digit2') pickDraftCard(1);
-        if (e.code === 'Digit3') pickDraftCard(2);
-      }
     });
 
     window.addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -93,8 +71,7 @@ RB.Game = (() => {
 
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('blur', () => {
-      mouse.left = false;
-      mouse.right = false;
+      mouse.left = false; mouse.right = false;
       for (const k in keys) keys[k] = false;
     });
   }
@@ -104,423 +81,162 @@ RB.Game = (() => {
     if (dom.btnSound) dom.btnSound.textContent = A.isMuted() ? '🔇' : '🔊';
   }
 
-  function startAttractMatch() {
+  function startAttractWorld() {
     isMenu = true;
-    localPlayerId = null;
-    match = Combat.createMatch({ targetWins: 99, ghostsEnabled: false });
+    playerId = null;
+    world = Combat.createWorld({ mode: 'endless', difficulty: 'normal' });
     for (let i = 0; i < 6; i++) {
-      Combat.createPlayer(match, {
+      Combat.createNinja(world, {
         id: 'demo_' + i,
         name: C.BOT_NAMES[i % C.BOT_NAMES.length],
         colorIdx: i % C.COLORS.length,
-        topId: C.TOP_ORDER[i % C.TOP_ORDER.length],
         isBot: true
       });
     }
-    Combat.startRound(match);
-    match.phase = 'fight';
-    match.phaseTimer = 0;
+    Combat.startRound(world);
   }
 
-  function spawnMatch(opts) {
-    match = Combat.createMatch({
-      targetWins: opts.targetWins,
-      ghostsEnabled: opts.ghostsEnabled
-    });
+  function startMatch(opts) {
+    lastMatchOpts = opts;
+    world = Combat.createWorld({ mode: opts.mode, difficulty: opts.difficulty });
+    playerId = 'player_0';
 
-    const myId = 'host_' + Math.random().toString(36).slice(2, 7);
-    localPlayerId = myId;
-    Combat.createPlayer(match, {
-      id: myId,
+    Combat.createNinja(world, {
+      id: playerId,
       name: opts.name,
       colorIdx: opts.colorIdx,
-      topId: opts.topId,
       isBot: false
     });
 
+    const botCount = opts.mode === 'duel' ? 1 : opts.botCount;
     const used = new Set([opts.name]);
-    for (let i = 0; i < opts.botCount; i++) {
+    for (let i = 0; i < botCount; i++) {
       let bn = C.BOT_NAMES[i % C.BOT_NAMES.length];
       if (used.has(bn)) bn += '-' + (i + 1);
       used.add(bn);
-      Combat.createPlayer(match, {
+      Combat.createNinja(world, {
         id: 'bot_' + i,
         name: bn,
         colorIdx: (opts.colorIdx + 1 + i) % C.COLORS.length,
-        topId: C.TOP_ORDER[i % C.TOP_ORDER.length],
         isBot: true
       });
     }
 
-    Combat.startRound(match);
-    renderedDraftRound = -1;
-    localPickedCardIdx = -1;
-  }
+    Combat.startRound(world);
 
-  function startSolo(opts) {
-    Net.disconnect();
-    hideRoomBanner();
-    spawnMatch(opts);
-    enterGameUI();
-  }
-
-  function startHostRoom(opts, onStatus) {
-    onStatus && onStatus('Создаём P2P-комнату...', false);
-    spawnMatch(opts);
-
-    Net.createRoom({
-      onHostReady: (code) => {
-        onStatus && onStatus('', false);
-        enterGameUI();
-        showRoomBanner('ХОСТ', code, 1);
-        showBanner(`🌐 Комната ${code} открыта! Отправь ссылку друзьям`, true);
-      },
-      onClientJoin: (peerId, hello) => {
-        const pid = 'cli_' + peerId.slice(-6);
-        const p = Combat.createPlayer(match, {
-          id: pid,
-          name: (hello.name || 'Друг').slice(0, 14),
-          colorIdx: typeof hello.colorIdx === 'number' ? hello.colorIdx : Math.floor(Math.random() * C.COLORS.length),
-          topId: C.TOPS[hello.topId] ? hello.topId : 'balance',
-          isBot: false
-        });
-        if (match.phase === 'countdown' || (match.phase === 'fight' && match.roundTime < 10)) {
-          const ang = Math.random() * Math.PI * 2;
-          p.x = Math.cos(ang) * 460;
-          p.y = Math.sin(ang) * 460;
-          p.alive = true;
-          p.isGhost = false;
-        } else {
-          p.alive = false;
-          p.isGhost = match.ghostsEnabled;
-        }
-        addKillFeed(`🌀 ${p.name} вошёл на арену!`, 'rune');
-        return {
-          playerId: pid,
-          targetWins: match.targetWins,
-          ghostsEnabled: match.ghostsEnabled
-        };
-      },
-      onClientInput: (playerId, inp) => {
-        const p = Combat.findPlayer(match, playerId);
-        if (p && inp) p.input = inp;
-      },
-      onClientPickCard: (playerId, cardIndex) => {
-        Combat.applyDraftChoice(match, playerId, cardIndex);
-      },
-      onClientLeave: (playerId) => {
-        const idx = match.players.findIndex(p => p.id === playerId);
-        if (idx >= 0) {
-          addKillFeed(`👋 ${match.players[idx].name} покинул остров`, '');
-          match.players.splice(idx, 1);
-        }
-      },
-      onPlayersChanged: (count) => {
-        if (dom.roomPlayersCount) dom.roomPlayersCount.textContent = `Игроков: ${count}`;
-      },
-      onError: (msg) => {
-        if (isMenu) onStatus && onStatus(msg, true);
-        else showBanner(msg, false);
-      }
-    });
-  }
-
-  function joinRemoteRoom(code, opts, onStatus) {
-    onStatus && onStatus(`Подключаемся к комнате ${code}...`, false);
-    Net.joinRoom(code, { name: opts.name, colorIdx: opts.colorIdx, topId: opts.topId }, {
-      onWelcome: (welcome, cleanCode) => {
-        match = Combat.createMatch({
-          targetWins: welcome.targetWins || 3,
-          ghostsEnabled: welcome.ghostsEnabled !== false
-        });
-        match.players = [];
-        localPlayerId = welcome.playerId;
-        renderedDraftRound = -1;
-        localPickedCardIdx = -1;
-        onStatus && onStatus('', false);
-        enterGameUI();
-        showRoomBanner('ИГРОК', cleanCode, 2);
-        showBanner(`✅ Подключено к комнате ${cleanCode}!`, true);
-      },
-      onSnapshot: (snap) => applySnapshot(snap),
-      onRemoteEvents: (list) => handleEvents(list),
-      onDisconnected: (msg) => {
-        returnToMenu();
-        onStatus && onStatus(msg, true);
-      },
-      onError: (msg) => onStatus && onStatus(msg, true)
-    });
-  }
-
-  function applySnapshot(snap) {
-    if (!match || !snap) return;
-    match.time = snap.t;
-    match.roundTime = snap.rt;
-    match.round = snap.rd;
-    match.targetWins = snap.tw;
-    match.phase = snap.ph;
-    match.phaseTimer = snap.pt;
-    match.lastRoundWinnerName = snap.lw || '';
-    match.matchWinnerName = snap.mw || '';
-    if (snap.hm && dom.roomPlayersCount) dom.roomPlayersCount.textContent = `Игроков: ${snap.hm}`;
-
-    const ar = snap.ar;
-    if (ar) {
-      match.arena.x = ar.x;
-      match.arena.y = ar.y;
-      match.arena.radius = ar.r;
-      match.arena.collapseX = ar.cx;
-      match.arena.collapseY = ar.cy;
-      match.arena.collapsing = !!ar.cl;
-      match.arena.obelisk.timer = ar.ot;
-
-      if (ar.pl) {
-        if (match.arena.pillars.length !== ar.pl.length) {
-          match.arena.pillars = ar.pl.map((x, idx) => ({ id: 'p' + idx, x: x[0], y: x[1], r: x[2], hp: x[3], maxHp: 3, alive: !!x[4] }));
-        } else {
-          ar.pl.forEach((x, idx) => {
-            const pl = match.arena.pillars[idx];
-            pl.x = x[0]; pl.y = x[1]; pl.r = x[2]; pl.hp = x[3]; pl.alive = !!x[4];
-          });
-        }
-      }
-      if (ar.jp) ar.jp.forEach((fl, idx) => { if (match.arena.jumpPads[idx]) match.arena.jumpPads[idx].flash = fl; });
-      if (ar.rn) match.arena.runes = ar.rn.map((x, idx) => ({ id: 'r' + idx, kind: x[0], x: x[1], y: x[2], r: 18, pulse: match.time * 4 + idx }));
-    }
-
-    match.projectiles = (snap.pr || []).map(x => ({
-      kind: x[0], x: x[1], y: x[2], vx: x[3], vy: x[4], r: x[5], color: x[6], reflected: !!x[7]
-    }));
-    match.gravBombs = (snap.gb || []).map(x => ({
-      x: x[0], y: x[1], timer: x[2], maxTimer: 1.1, pullRadius: x[3]
-    }));
-    match.mines = (snap.mn || []).map(x => ({
-      x: x[0], y: x[1], color: x[2], armTimer: x[3] ? 0 : 0.3
-    }));
-    match.effects = snap.ef || [];
-
-    const seen = new Set();
-    for (const sp of snap.p) {
-      seen.add(sp.id);
-      let p = Combat.findPlayer(match, sp.id);
-      if (!p) {
-        p = Combat.createPlayer(match, { id: sp.id, name: sp.n, colorIdx: sp.c, topId: sp.tid, isBot: !!sp.b });
-      }
-      p.name = sp.n;
-      p.colorIdx = sp.c;
-      p.topId = sp.tid || 'balance';
-      p.wins = sp.w;
-      p.totalKills = sp.k;
-      const jump = Combat.hypot(sp.x - p.x, sp.y - p.y);
-      if (jump > 260 || (!p.alive && sp.al)) {
-        p.x = sp.x; p.y = sp.y; p.trail = [];
-      } else {
-        p.x += (sp.x - p.x) * 0.58;
-        p.y += (sp.y - p.y) * 0.58;
-      }
-      p.vx = sp.vx; p.vy = sp.vy; p.angle = sp.a; p.spinAngle = sp.sa;
-      p.r = sp.r || p.r;
-      p.alive = !!sp.al; p.isGhost = !!sp.gh;
-      p.revving = !!sp.rv; p.braking = !!sp.br;
-      p.instability = sp.in; p.lavaTimer = sp.lv;
-      p.mirrorTimer = sp.mr; p.overdriveTimer = sp.od;
-      p.eCd = sp.ec;
-      p.dashCharges = sp.dc; p.dashRecharge = sp.dr; p.ghostGustCd = sp.gc;
-      p.eSkill = sp.es; p.passives = sp.ps || p.passives;
-      p.draftPicked = !!sp.dp; p.hasComeback = !!sp.cb;
-
-      if (sp.ch && sp.ch.length > 0) {
-        p.draftChoices = sp.ch.map(cid => C.CARDS.find(c => c.id === cid)).filter(Boolean);
-      } else {
-        p.draftChoices = [];
-      }
-    }
-    match.players = match.players.filter(p => seen.has(p.id));
-  }
-
-  function pickDraftCard(idx) {
-    if (!match || match.phase !== 'draft') return;
-    const lp = Combat.findPlayer(match, localPlayerId);
-    if (!lp || lp.draftPicked || localPickedCardIdx >= 0) return;
-
-    localPickedCardIdx = idx;
-    A.playCardPick();
-
-    if (Net.getRole() === 'client') Net.sendPickCard(idx);
-    else Combat.applyDraftChoice(match, localPlayerId, idx);
-
-    const cards = dom.draftCards.querySelectorAll('.draft-card');
-    cards.forEach((el, i) => {
-      el.classList.toggle('picked', i === idx);
-      el.classList.toggle('dimmed', i !== idx);
-    });
-    dom.draftWaitMsg.classList.remove('hidden');
-  }
-
-  function rematch() {
-    if (Net.getRole() === 'client') return;
-    Combat.resetMatch(match);
-    renderedDraftRound = -1;
-    localPickedCardIdx = -1;
-    dom.victoryOverlay.classList.remove('visible');
-    dom.killFeed.innerHTML = '';
-  }
-
-  function enterGameUI() {
     isMenu = false;
     dom.menuOverlay.classList.remove('visible');
     dom.victoryOverlay.classList.remove('visible');
-    dom.draftOverlay.classList.remove('visible');
     dom.hud.classList.remove('hidden');
     dom.killFeed.innerHTML = '';
     dom.bannerStack.innerHTML = '';
   }
 
+  function rematch() {
+    if (lastMatchOpts) startMatch(lastMatchOpts);
+  }
+
   function returnToMenu() {
-    Net.disconnect();
-    hideRoomBanner();
     dom.hud.classList.add('hidden');
-    dom.draftOverlay.classList.remove('visible');
     dom.victoryOverlay.classList.remove('visible');
     dom.menuOverlay.classList.add('visible');
-    startAttractMatch();
+    startAttractWorld();
   }
 
-  function showRoomBanner(roleText, code, count) {
-    dom.roomBannerRole.textContent = roleText;
-    dom.roomBannerCode.textContent = code;
-    dom.roomPlayersCount.textContent = `Игроков: ${count}`;
-    dom.roomBanner.classList.remove('hidden');
-  }
-
-  function hideRoomBanner() {
-    dom.roomBanner.classList.add('hidden');
-  }
-
-  function readLocalInput() {
+  function readInput() {
+    let moveX = 0, moveY = 0;
+    if (keys.KeyW || keys.ArrowUp) moveY -= 1;
+    if (keys.KeyS || keys.ArrowDown) moveY += 1;
+    if (keys.KeyA || keys.ArrowLeft) moveX -= 1;
+    if (keys.KeyD || keys.ArrowRight) moveX += 1;
     const aim = R.screenToWorld(mouse.sx, mouse.sy, canvas);
     return {
-      aimX: aim.x,
-      aimY: aim.y,
+      moveX, moveY,
+      aimX: aim.x, aimY: aim.y,
       lmb: mouse.left,
       rmb: mouse.right,
-      dash: !!keys.Space || !!keys.ShiftLeft,
-      skillE: !!keys.KeyE || !!keys.KeyQ
+      parry: !!keys.Space || !!keys.ShiftLeft,
+      smoke: !!keys.KeyQ,
+      clone: !!keys.KeyE
     };
   }
 
   function handleEvents(events) {
     if (!events || events.length === 0) return;
-    const me = localPlayerId;
+    const me = playerId;
 
     for (const ev of events) {
-      if (ev.type === 'top_clash') {
-        const involvesMe = ev.aId === me || ev.bId === me;
-        const k = ev.intensity || 0.4;
-        if (!isMenu) {
-          A.playTopClash(k);
-          R.addShake((involvesMe ? 15 : 7) * k);
-          if (involvesMe && k > 0.35) {
-            R.punchCamera(ev.nx || 0, ev.ny || 0, 14 * k, k > 0.65 ? 0.048 : 0.022, ev.mega ? 0.55 : 0);
-            hitstop = Math.max(hitstop, ev.mega ? C.HITSTOP_HEAVY : 0.032 * k);
-          }
-        }
-        R.spawnClashFX(ev.x, ev.y, ev.nx, ev.ny, k, ev.mega);
-        const count = Math.floor(8 + k * 20);
-        R.spawnParticles(ev.x, ev.y, ev.mega ? '#fde047' : '#fb923c', count, 80, 220 + k * 240, 2, 3.5 + k * 3, 0.25 + k * 0.28);
-        if (ev.mega) {
-          R.addFloatText(ev.x, ev.y - 28, ev.force ? `💥 ${ev.force}!` : '💥 МЕГА-ТАРАН!', '#fde047', 23);
-        } else if (involvesMe && k > 0.45 && ev.force) {
-          R.addFloatText(ev.x, ev.y - 22, `${ev.force}`, '#fed7aa', 16);
-        }
-      } else if (ev.type === 'pinball') {
-        if (!isMenu) {
-          A.playPinball();
-          R.addShake(5);
-        }
-        R.spawnClashFX(ev.x, ev.y, 1, 0, 0.55, false);
-        R.spawnParticles(ev.x, ev.y, '#67e8f9', 14, 90, 280, 2, 4.5, 0.32);
-        R.addFloatText(ev.x, ev.y - 18, '🎱 РИКОШЕТ!', '#67e8f9', 16);
-      } else if (ev.type === 'dash') {
+      if (ev.type === 'katana_dash') {
         if (!isMenu && ev.playerId === me) {
-          A.playDash();
-          R.punchCamera(0, 0, 0, 0.025, 0);
+          A.playKatana();
+          R.addShake(ev.stealth ? 6 : 3);
         }
-        R.spawnParticles(ev.x, ev.y, '#67e8f9', 16, 70, 260, 2, 5, 0.34);
-      } else if (ev.type === 'skill_mirror') {
-        if (!isMenu && ev.playerId === me) A.playMirror();
-      } else if (ev.type === 'reflect') {
+        R.spawnSparks(ev.x, ev.y, ev.stealth ? '#34d399' : '#f8fafc', ev.stealth ? 12 : 6, 260);
+      } else if (ev.type === 'shuriken_fire') {
+        if (!isMenu && ev.playerId === me) A.playShuriken();
+      } else if (ev.type === 'wall_stick') {
+        if (!isMenu) A.playWallStick();
+        R.spawnSparks(ev.x, ev.y, '#cbd5e1', 5, 180);
+      } else if (ev.type === 'parry_ready') {
+        if (!isMenu && ev.playerId === me) A.playParryReady();
+      } else if (ev.type === 'parry_success') {
         if (!isMenu) {
-          A.playReflect();
+          A.playParrySuccess();
           R.addShake(15);
-          R.punchCamera(ev.nx || 0, ev.ny || 0, 18, 0.06, 0.65, '#fde047');
-          hitstop = C.HITSTOP_HEAVY;
+          R.punch(0.06, 0.55, '#fde047');
+          hitstop = C.HITSTOP_PARRY;
+          if (ev.defenderId === me) showBanner('🛡️ ИДЕАЛЬНОЕ ПАРИРОВАНИЕ! КАТАНА СБРОШЕНА!', true);
         }
-        R.spawnClashFX(ev.x, ev.y, ev.nx, ev.ny, 1.0, true);
-        R.spawnParticles(ev.x, ev.y, '#fde047', 26, 100, 380, 2.5, 5.5, 0.48);
-        R.addFloatText(ev.x, ev.y - 28, '🪞 ЗЕРКАЛЬНЫЙ УДАР ×2!', '#fde047', 22);
-      } else if (ev.type === 'skill_swap_cast') {
-        if (!isMenu && ev.playerId === me) A.playSwap();
-      } else if (ev.type === 'swap_hit') {
-        if (!isMenu) { A.playSwap(); R.addShake(8); }
-        R.spawnParticles(ev.x, ev.y, '#e879f9', 20, 80, 280, 2.5, 5, 0.45);
-        R.addFloatText(ev.x, ev.y - 26, '🔄 ОБМЕН!', '#e879f9', 20);
-      } else if (ev.type === 'skill_hook') {
-        if (!isMenu && ev.playerId === me) A.playHook();
-      } else if (ev.type === 'skill_grav') {
-        if (!isMenu && ev.playerId === me) A.playGravThrow();
-      } else if (ev.type === 'skill_blink') {
-        if (!isMenu && ev.playerId === me) A.playBlink();
-        R.spawnParticles(ev.ox, ev.oy, '#fde047', 12, 50, 180, 2, 4, 0.3);
-        R.spawnParticles(ev.x, ev.y, '#fde047', 12, 50, 180, 2, 4, 0.3);
-      } else if (ev.type === 'explosion') {
-        if (!isMenu) { A.playExplosion(); R.addShake(ev.small ? 6 : 14); R.punchCamera(0, 0, 0, 0.035, 0.35, '#fb923c'); }
-        R.spawnClashFX(ev.x, ev.y, 1, 0, 0.85, true);
-        R.spawnParticles(ev.x, ev.y, '#fb923c', ev.small ? 14 : 28, 80, 380, 2.5, 6.5, 0.52);
-      } else if (ev.type === 'jump_pad') {
-        if (!isMenu) { A.playJumpPad(); R.addShake(4); }
-        R.spawnParticles(ev.x, ev.y, '#22d3ee', 20, 90, 290, 2.5, 5.5, 0.42);
-      } else if (ev.type === 'pillar_crack') {
-        R.spawnDebris(ev.x, ev.y, 5);
-        R.spawnParticles(ev.x, ev.y, '#cbd5e1', 10, 60, 190, 2, 4.5, 0.35);
-      } else if (ev.type === 'pillar_break') {
-        if (!isMenu) { A.playPillarBreak(); R.addShake(14); R.punchCamera(0, 0, 0, 0.035, 0.3, '#fb923c'); }
-        R.spawnDebris(ev.x, ev.y, 16);
-        R.spawnParticles(ev.x, ev.y, '#94a3b8', 24, 90, 360, 3, 8, 0.65);
-        R.spawnParticles(ev.x, ev.y, '#fb923c', 16, 70, 240, 2, 5, 0.48);
-      } else if (ev.type === 'rune_spawn') {
-        if (!isMenu) {
-          A.playRune();
-          showBanner(ev.kind === 'overdrive' ? '🔥 В ЦЕНТРЕ ПОЯВИЛАСЬ РУНА СИЛЫ!' : '❄️ В ЦЕНТРЕ ПОЯВИЛСЯ КРИСТАЛЛ ОХЛАЖДЕНИЯ!', true);
+        R.spawnFlare(ev.x, ev.y, 76, '#fde047');
+        R.spawnSparks(ev.x, ev.y, '#fde047', 24, 520);
+        R.addFloatText(ev.x, ev.y - 26, '🛡️ ПАРИРОВАНИЕ!', '#fde047', 22);
+      } else if (ev.type === 'smoke_deploy') {
+        if (!isMenu) A.playSmoke();
+        R.spawnParticles(ev.x, ev.y, '#94a3b8', 22, 40, 180, 5, 14, 0.55);
+      } else if (ev.type === 'clone_deploy') {
+        if (!isMenu && ev.playerId === me) {
+          A.playClone();
+          R.addFloatText(ev.x, ev.y - 22, '👤 КЛОН!', '#67e8f9', 16);
         }
-      } else if (ev.type === 'rune_pickup') {
-        if (!isMenu) {
-          A.playRune();
-          addKillFeed(`${ev.kind === 'overdrive' ? '🔥' : '❄️'} ${ev.name} забрал руну Обелиска!`, 'rune');
+        R.spawnParticles(ev.x, ev.y, '#cbd5e1', 12, 40, 150, 3, 7, 0.35);
+      } else if (ev.type === 'clone_poof') {
+        if (!isMenu) A.playClonePoof();
+        R.spawnParticles(ev.x, ev.y, '#fbcfe8', 18, 60, 240, 3, 7, 0.55);
+        R.spawnParticles(ev.x, ev.y, '#94a3b8', 14, 40, 160, 4, 10, 0.5);
+        R.addFloatText(ev.x, ev.y - 24, '💨 ОБМАНКА!', '#67e8f9', 19);
+      } else if (ev.type === 'bush_rustle') {
+        if (!isMenu && ev.playerId === me) A.playBushRustle();
+        R.spawnParticles(ev.x, ev.y, '#34d399', 6, 30, 110, 2, 4.5, 0.35);
+      } else if (ev.type === 'hit') {
+        if (!isMenu && (ev.victimId === me || ev.attackerId === me)) {
+          A.playHit();
+          R.addShake(8);
+          hitstop = C.HITSTOP_HIT;
         }
-        R.spawnParticles(ev.x, ev.y, ev.kind === 'overdrive' ? '#fb923c' : '#22d3ee', 20, 70, 260, 2.5, 5.5, 0.45);
-      } else if (ev.type === 'collapse_start' && !isMenu) {
-        showBanner('🌋 ОСТРОВ НАЧАЛ ОБРУШАТЬСЯ!', false);
-        R.addShake(10);
-      } else if (ev.type === 'ghost_gust') {
-        if (!isMenu) A.playGhostGust();
-        R.spawnParticles(ev.x, ev.y, '#d8b4fe', 14, 60, 220, 2, 4.5, 0.4);
+        R.spawnSparks(ev.x, ev.y, '#f43f5e', 14, 340);
+        R.spawnParticles(ev.x, ev.y, '#e11d48', 12, 60, 220, 2.5, 5.5, 0.4);
       } else if (ev.type === 'kill') {
         if (!isMenu) {
-          A.playKill();
-          R.addShake(20);
-          R.punchCamera(0, 0, 0, 0.075, 0.75, '#f43f5e');
+          A.playKill(ev.stealth);
+          R.addShake(18);
+          R.punch(0.065, 0.65, ev.stealth ? '#34d399' : '#f43f5e');
           hitstop = C.HITSTOP_KILL;
-          addKillFeed(ev.text, ev.cause);
+          addKillFeed(ev.text, ev.stealth ? 'stealth' : (ev.cause === 'parry_shuriken' ? 'parry' : ''));
+          if (ev.attackerId === me) {
+            if (ev.stealth) showBanner('🌑 КАЗНЬ ИЗ ТЕНИ! ОТКАТ КАТАНЫ СБРОШЕН!', false);
+            else if (ev.cause === 'parry_shuriken') showBanner('🛡️ СМЕРТЕЛЬНЫЙ РИКОШЕТ!', true);
+            else if (ev.cause === 'katana') showBanner('⚔️ КИЛЛ-РЕСЕТ КАТАНЫ!', false);
+          }
         }
-        R.spawnClashFX(ev.x, ev.y, 1, 0, 1.0, true);
-        if (ev.cause === 'slam') R.spawnDebris(ev.x, ev.y, 18);
-        R.spawnParticles(ev.x, ev.y, ev.color || '#fb923c', 40, 110, 480, 3, 8, 0.78);
-        R.spawnParticles(ev.x, ev.y, '#fde047', 24, 140, 400, 2.5, 6, 0.58);
-        R.addFloatText(ev.x, ev.y - 30, ev.cause === 'slam' ? '🧱 ПРОЛОМ КОЛОННЫ!' : '🌋 ВЫБИТ В ЛАВУ!', '#fda4af', 24);
+        R.spawnFlare(ev.x, ev.y, ev.stealth ? 88 : 66, ev.stealth ? '#34d399' : '#f43f5e');
+        R.spawnSparks(ev.x, ev.y, ev.stealth ? '#6ee7b7' : '#fb7185', 26, 500);
+        R.spawnParticles(ev.x, ev.y, '#e11d48', 24, 70, 320, 3, 7, 0.6);
+        R.addFloatText(ev.x, ev.y - 28, ev.stealth ? '🌑 ИЗ ТЕНИ!' : '⚔️ КАЗНЬ!', ev.stealth ? '#6ee7b7' : '#fda4af', 23);
+      } else if (ev.type === 'blood_moon' && !isMenu) {
+        showBanner('🌕 ВЗОШЛА КРОВАВАЯ ЛУНА — ИДИ В ЦЕНТР!', false);
       } else if (ev.type === 'round_win' && !isMenu) {
         A.playRoundWin();
-        showBanner(ev.winnerId ? `🏆 РАУНД ЗАБРАЛ: ${ev.winnerName}!` : '💥 НИЧЬЯ В РАУНДЕ!', false);
+        showBanner(ev.winnerId ? `🏮 РАУНД ЗАБРАЛ: ${ev.winnerName}!` : '💥 ВЗАИМНОЕ УНИЧТОЖЕНИЕ!', true);
       } else if (ev.type === 'match_over' && !isMenu) {
         A.playRoundWin();
       }
@@ -536,159 +252,106 @@ RB.Game = (() => {
     setTimeout(() => { if (el.parentNode) el.remove(); }, 5500);
   }
 
-  function showBanner(text, violet) {
+  function showBanner(text, gold) {
     const el = document.createElement('div');
-    el.className = 'combo-banner' + (violet ? ' violet' : '');
+    el.className = 'combo-banner' + (gold ? ' gold' : '');
     el.textContent = text;
     dom.bannerStack.appendChild(el);
     while (dom.bannerStack.children.length > 2) dom.bannerStack.firstChild.remove();
-    setTimeout(() => { if (el.parentNode) el.remove(); }, 2600);
+    setTimeout(() => { if (el.parentNode) el.remove(); }, 2500);
   }
 
-  function renderDraftOverlay(localPlayer) {
-    if (!localPlayer || !localPlayer.draftChoices || localPlayer.draftChoices.length === 0) return;
+  function updateHUD(player) {
+    if (isMenu || !world) return;
 
-    if (renderedDraftRound !== match.round) {
-      renderedDraftRound = match.round;
-      localPickedCardIdx = -1;
-
-      dom.draftComebackBadge.classList.toggle('hidden', !localPlayer.hasComeback);
-      dom.draftWaitMsg.classList.add('hidden');
-      dom.draftCards.innerHTML = '';
-
-      localPlayer.draftChoices.forEach((card, idx) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `draft-card rarity-${card.rarity}`;
-        btn.innerHTML = `
-          <span class="card-hotkey">${idx + 1}</span>
-          <span class="card-rarity">${C.RARITY_LABEL[card.rarity] || card.rarity}</span>
-          <div class="card-icon">${card.icon}</div>
-          <div class="card-title">${card.title}</div>
-          <span class="card-slot-tag">${card.slotTag}</span>
-          <p class="card-desc">${card.desc}</p>
-        `;
-        btn.addEventListener('click', () => pickDraftCard(idx));
-        dom.draftCards.appendChild(btn);
-      });
+    const aliveCount = world.ninjas.filter(n => n.alive).length;
+    if (world.mode === 'endless') {
+      dom.hudModeInfo.textContent = 'БЕСКОНЕЧНАЯ АРЕНА';
+      dom.sbTitle.textContent = '🏮 ФРАГИ';
+    } else {
+      dom.hudModeInfo.textContent = `РАУНД ${world.round} • ДО ${world.targetWins}`;
+      dom.sbTitle.textContent = '🏮 ПОБЕДЫ В РАУНДАХ';
     }
+    dom.hudAliveInfo.textContent = `ЖИВЫХ: ${aliveCount}`;
 
-    const pct = Math.max(0, Math.min(100, (match.phaseTimer / C.DRAFT_TIME) * 100));
-    dom.draftTimerFill.style.width = pct + '%';
-    dom.draftTimerText.textContent = Math.max(0, match.phaseTimer).toFixed(1) + 'с';
-  }
-
-  function updateHUD(localPlayer) {
-    if (isMenu || !match) return;
-
-    dom.hudRoundNum.textContent = `РАУНД ${match.round}`;
-    dom.hudTargetWins.textContent = `ДО ${match.targetWins} ПОБЕД`;
-
-    if (match.phase === 'countdown') {
+    if (world.phase === 'countdown') {
       dom.centerAnnounce.classList.remove('hidden');
-      const sec = Math.ceil(match.phaseTimer);
-      dom.centerAnnounce.textContent = sec > 0 ? String(sec) : 'ПУСК!';
-    } else if (match.phase === 'round_end') {
+      const sec = Math.ceil(world.phaseTimer);
+      dom.centerAnnounce.textContent = sec > 0 ? String(sec) : 'В БОЙ!';
+    } else if (world.phase === 'round_end') {
       dom.centerAnnounce.classList.remove('hidden');
-      dom.centerAnnounce.textContent = match.lastRoundWinnerName
-        ? `🏆 ${match.lastRoundWinnerName}`
-        : '💥 НИЧЬЯ!';
+      dom.centerAnnounce.textContent = world.lastRoundWinnerName ? `🏮 ${world.lastRoundWinnerName}` : '💥 НИЧЬЯ!';
     } else {
       dom.centerAnnounce.classList.add('hidden');
     }
 
-    if (match.phase === 'draft') {
-      dom.draftOverlay.classList.add('visible');
-      renderDraftOverlay(localPlayer);
-    } else {
-      dom.draftOverlay.classList.remove('visible');
-    }
-
-    if (match.phase === 'match_over') {
+    if (world.phase === 'match_over') {
       if (!dom.victoryOverlay.classList.contains('visible')) {
         dom.victoryOverlay.classList.add('visible');
-        dom.victoryTitle.textContent = `👑 ЧЕМПИОН: ${match.matchWinnerName}!`;
-        dom.victorySub.textContent = `Забрал ${match.targetWins} побед на арене волчков`;
-        const sorted = [...match.players].sort((a, b) => b.wins - a.wins || b.totalKills - a.totalKills);
-        dom.victoryStandings.innerHTML = sorted.map((p, i) => `
+        dom.victoryTitle.textContent = `🏮 МАСТЕР ТЕНЕЙ: ${world.matchWinnerName}`;
+        dom.victorySub.textContent = `Одержал ${world.targetWins} побед в ночном саду`;
+        const sorted = [...world.ninjas].sort((a, b) => b.wins - a.wins || b.kills - a.kills);
+        dom.victoryStandings.innerHTML = sorted.map((n, i) => `
           <div class="vs-row">
-            <span>${i + 1}. ${(C.TOPS[p.topId] || C.TOPS.balance).icon} ${escapeHtml(p.name)}</span>
-            <span>🏆 ${p.wins} • 💀 ${p.totalKills}</span>
+            <span>${i + 1}. ${escapeHtml(n.name)}</span>
+            <span>🏆 ${n.wins} • ⚔️ ${n.kills}</span>
           </div>
         `).join('');
-        dom.btnRematch.classList.toggle('hidden', Net.getRole() === 'client');
       }
     } else {
       dom.victoryOverlay.classList.remove('visible');
     }
 
-    if (match.arena.collapsing) {
-      dom.phaseBadge.classList.add('danger');
-      const pct = Math.round((match.arena.radius / C.ISLAND_RADIUS) * 100);
-      dom.phaseBadge.textContent = `🌋 ОСТРОВ РУШИТСЯ! Безопасная зона: ${pct}%`;
-    } else {
-      dom.phaseBadge.classList.remove('danger');
-      const rem = Math.max(0, Math.ceil(C.COLLAPSE_DELAY - match.roundTime));
-      dom.phaseBadge.textContent = `ОСТРОВ СТАБИЛЕН • ОБРУШЕНИЕ ЧЕРЕЗ ${rem}с`;
-    }
+    dom.moonBadge.classList.toggle('hidden', !world.moonActive);
 
-    const sorted = [...match.players].sort((a, b) => b.wins - a.wins || (b.alive ? 1 : 0) - (a.alive ? 1 : 0));
-    dom.scoreboardList.innerHTML = sorted.map(p => {
-      const col = C.COLORS[p.colorIdx].hex;
-      const tIco = (C.TOPS[p.topId] || C.TOPS.balance).icon;
-      const isMe = p.id === localPlayerId;
-      let pips = '';
-      for (let i = 0; i < match.targetWins; i++) pips += `<span class="pip ${i < p.wins ? 'won' : ''}"></span>`;
-      const statusIcon = p.alive ? '' : (p.isGhost ? ' 👻' : ' ☠️');
-      return `<div class="sb-row ${isMe ? 'me' : ''} ${p.alive ? '' : 'dead'}">
-        <span class="sb-name"><span class="sb-dot" style="background:${col}"></span>${tIco} ${escapeHtml(p.name)}${statusIcon}</span>
-        <span class="sb-pips">${pips}</span>
+    // Scoreboard
+    const sorted = [...world.ninjas].sort((a, b) =>
+      world.mode === 'endless' ? (b.kills - a.kills) : (b.wins - a.wins || b.kills - a.kills)
+    );
+    dom.scoreboardList.innerHTML = sorted.map(n => {
+      const col = C.COLORS[n.colorIdx].hex;
+      const isMe = n.id === playerId;
+      let right = '';
+      if (world.mode === 'endless') {
+        right = `${n.kills}`;
+      } else {
+        for (let i = 0; i < world.targetWins; i++) right += `<span class="pip ${i < n.wins ? 'won' : ''}"></span>`;
+      }
+      return `<div class="sb-row ${isMe ? 'me' : ''} ${n.alive ? '' : 'dead'}">
+        <span class="sb-name"><span class="sb-dot" style="background:${col}"></span>${escapeHtml(n.name)}</span>
+        <span class="sb-pips">${right}</span>
       </div>`;
     }).join('');
 
-    if (localPlayer) {
-      dom.ghostBanner.classList.toggle('hidden', !localPlayer.isGhost);
+    if (player) {
+      dom.stealthBadge.classList.toggle('hidden', !(player.alive && (player.stealthed || player.invisTimer > 0)));
+      dom.hudKillsSmall.textContent = `Фраги: ${player.kills}`;
 
-      const spd = Math.round(Combat.hypot(localPlayer.vx, localPlayer.vy));
-      dom.speedValue.textContent = spd;
-      dom.speedValue.style.color = spd > 420 ? '#fb923c' : (spd > 260 ? '#c084fc' : '#67e8f9');
-      dom.speedFill.style.width = Math.min(100, (spd / 620) * 100) + '%';
+      const gems = dom.hpHearts.querySelectorAll('.hp-gem');
+      gems.forEach((g, idx) => g.classList.toggle('full', player.alive && idx < player.hp));
 
-      const inst = Math.round(localPlayer.instability);
-      dom.instValue.textContent = `${inst}%`;
-      dom.instValue.style.color = inst < 45 ? '#e2e8f0' : inst < 95 ? '#fde047' : inst < 145 ? '#fb923c' : '#fb7185';
-      dom.instFill.style.width = Math.min(100, (inst / 200) * 100) + '%';
+      setSlotCD(dom.slotKatana, dom.cdKatana, player.katanaCd, C.KATANA_CD);
 
-      let pHtml = '';
-      for (const key in localPlayer.passives) {
-        const cnt = localPlayer.passives[key];
-        if (cnt > 0 && PASSIVE_META[key]) {
-          pHtml += `<span class="passive-chip">${PASSIVE_META[key].icon} ${PASSIVE_META[key].name}${cnt > 1 ? ' ×' + cnt : ''}</span>`;
-        }
-      }
-      dom.myPassivesBar.innerHTML = pHtml;
+      dom.nameShuriken.textContent = `Сюрикен (${player.shurikenCharges})`;
+      const shRem = player.shurikenCharges > 0 ? player.shurikenFireCd : Math.max(0, C.SHURIKEN_RECHARGE - player.shurikenRecharge);
+      const shMax = player.shurikenCharges > 0 ? C.SHURIKEN_FIRE_CD : C.SHURIKEN_RECHARGE;
+      setSlotCD(dom.slotShuriken, dom.cdShuriken, shRem, shMax);
 
-      dom.slotLmb.classList.toggle('active-hold', !!localPlayer.revving);
-      dom.slotRmb.classList.toggle('active-hold', !!localPlayer.braking);
+      setSlotCD(dom.slotParry, dom.cdParry, player.parryCd, C.PARRY_CD);
+      dom.slotParry.classList.toggle('active-glow', player.parryTimer > 0);
 
-      const maxDash = 1 + (localPlayer.passives.extraDash || 0);
-      dom.nameSpace.textContent = maxDash > 1 ? `Таран (${localPlayer.dashCharges})` : 'Таран';
-      const dashInt = C.DASH_CD * Math.pow(0.8, localPlayer.passives.extraDash || 0);
-      const dashRemain = localPlayer.dashCharges > 0 ? 0 : Math.max(0, dashInt - localPlayer.dashRecharge);
-      setSlotCD(dom.slotSpace, dom.cdSpace, dashRemain, dashInt);
+      setSlotCD(dom.slotSmoke, dom.cdSmoke, player.smokeCd, C.SMOKE_CD);
+      setSlotCD(dom.slotClone, dom.cdClone, player.cloneCd, C.CLONE_CD);
+      dom.slotClone.classList.toggle('active-glow', player.invisTimer > 0);
 
-      if (localPlayer.eSkill && C.SKILLS[localPlayer.eSkill]) {
-        const eSpec = C.SKILLS[localPlayer.eSkill];
-        dom.slotE.classList.remove('locked');
-        dom.iconE.textContent = eSpec.icon;
-        dom.nameE.textContent = eSpec.name;
-        setSlotCD(dom.slotE, dom.cdE, localPlayer.eCd, eSpec.cd);
+      if (!player.alive && world.phase === 'fight') {
+        dom.deathToast.classList.remove('hidden');
+        dom.deathToastTitle.textContent = player.deathReason || 'ВЫ ПАЛИ В БОЮ';
+        dom.deathToastSub.textContent = world.mode === 'endless'
+          ? `Возрождение через ${Math.max(0, player.respawnTimer).toFixed(1)}с...`
+          : 'Наблюдаем за концовкой раунда...';
       } else {
-        dom.slotE.classList.add('locked');
-        dom.slotE.classList.remove('ready');
-        dom.iconE.textContent = '🔒';
-        dom.nameE.textContent = 'Из драфта';
-        dom.cdE.style.transform = 'scaleY(0)';
+        dom.deathToast.classList.add('hidden');
       }
     }
   }
@@ -709,64 +372,32 @@ RB.Game = (() => {
 
     if (hitstop > 0) {
       hitstop -= rawDt;
-      R.updateEffects(rawDt * 0.35);
-    } else if (match) {
-      const role = Net.getRole();
-      const lp = localPlayerId ? Combat.findPlayer(match, localPlayerId) : null;
+      R.updateEffects(rawDt * 0.3);
+    } else if (world) {
+      const player = playerId ? Combat.findNinja(world, playerId) : null;
+      if (!isMenu && player) player.input = readInput();
 
-      if (role === 'client') {
-        if (!isMenu) {
-          const inp = readLocalInput();
-          if (lp) lp.input = inp;
-          Net.clientTick(rawDt, inp);
-        }
-        for (const p of match.players) {
-          if (!p.alive && !p.isGhost) continue;
-          p.x += p.vx * rawDt * 0.4;
-          p.y += p.vy * rawDt * 0.4;
-          p.spinAngle += (10 + Combat.hypot(p.vx, p.vy) * 0.025) * rawDt;
-          p.trail.push({ x: p.x, y: p.y });
-          if (p.trail.length > 14) p.trail.shift();
-        }
-      } else {
-        if (!isMenu && lp) lp.input = readLocalInput();
-        AI.updateBots(match, rawDt);
-        Combat.step(match, rawDt);
-        handleEvents(match.events);
+      AI.updateBots(world, rawDt);
+      Combat.step(world, rawDt);
+      handleEvents(world.events);
 
-        if (isMenu && match.phase === 'round_end') {
-          Combat.startRound(match);
-          match.phase = 'fight';
-        }
-
-        if (role === 'host') Net.hostTick(match, rawDt, match.events);
-      }
-
-      R.updateCamera(match, lp, rawDt, isMenu);
+      R.updateCamera(world, player, rawDt, isMenu);
       R.updateEffects(rawDt);
 
       uiAccum += rawDt;
-      if (uiAccum >= 0.07) {
+      if (uiAccum >= 0.06) {
         uiAccum = 0;
-        updateHUD(lp);
+        updateHUD(player);
       }
     }
 
-    if (match) {
-      const lp = localPlayerId ? Combat.findPlayer(match, localPlayerId) : null;
-      R.draw(ctx, canvas, match, lp, isMenu);
+    if (world) {
+      const player = playerId ? Combat.findNinja(world, playerId) : null;
+      R.draw(ctx, canvas, world, player, isMenu);
     }
 
     requestAnimationFrame(loop);
   }
 
-  return {
-    init,
-    startSolo,
-    startHostRoom,
-    joinRemoteRoom,
-    rematch,
-    returnToMenu,
-    toggleMute
-  };
+  return { init, startMatch, rematch, returnToMenu, toggleMute };
 })();

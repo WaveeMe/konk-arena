@@ -1,65 +1,49 @@
 (() => {
-  const C = RB.Config;
-  const G = RB.Game;
-  const A = RB.Audio;
+  const C = SD.Config;
+  const G = SD.Game;
+  const A = SD.Audio;
 
   const dom = {
     canvas: document.getElementById('gameCanvas'),
     menuOverlay: document.getElementById('menuOverlay'),
-    topPicker: document.getElementById('topPicker'),
-    topDetailBox: document.getElementById('topDetailBox'),
     nickInput: document.getElementById('nickInput'),
-    winsSelect: document.getElementById('winsSelect'),
+    modeSelect: document.getElementById('modeSelect'),
+    diffSelect: document.getElementById('diffSelect'),
+    botCountField: document.getElementById('botCountField'),
     botCountSelect: document.getElementById('botCountSelect'),
     colorPicker: document.getElementById('colorPicker'),
-    ghostToggle: document.getElementById('ghostToggle'),
-    btnPlaySolo: document.getElementById('btnPlaySolo'),
-    btnCreateRoom: document.getElementById('btnCreateRoom'),
-    roomCodeInput: document.getElementById('roomCodeInput'),
-    btnJoinRoom: document.getElementById('btnJoinRoom'),
-    netStatus: document.getElementById('netStatus'),
-
-    roomBanner: document.getElementById('roomBanner'),
-    roomBannerRole: document.getElementById('roomBannerRole'),
-    roomBannerCode: document.getElementById('roomBannerCode'),
-    btnCopyLink: document.getElementById('btnCopyLink'),
-    roomPlayersCount: document.getElementById('roomPlayersCount'),
+    btnPlay: document.getElementById('btnPlay'),
 
     hud: document.getElementById('hud'),
-    hudRoundNum: document.getElementById('hudRoundNum'),
-    hudTargetWins: document.getElementById('hudTargetWins'),
+    hudModeInfo: document.getElementById('hudModeInfo'),
+    hudAliveInfo: document.getElementById('hudAliveInfo'),
     btnSound: document.getElementById('btnSound'),
     btnMenu: document.getElementById('btnMenu'),
-    myPassivesBar: document.getElementById('myPassivesBar'),
-    phaseBadge: document.getElementById('phaseBadge'),
+    stealthBadge: document.getElementById('stealthBadge'),
+    moonBadge: document.getElementById('moonBadge'),
     bannerStack: document.getElementById('bannerStack'),
+    sbTitle: document.getElementById('sbTitle'),
     scoreboardList: document.getElementById('scoreboardList'),
     killFeed: document.getElementById('killFeed'),
     centerAnnounce: document.getElementById('centerAnnounce'),
-    ghostBanner: document.getElementById('ghostBanner'),
-    speedValue: document.getElementById('speedValue'),
-    speedFill: document.getElementById('speedFill'),
-    instValue: document.getElementById('instValue'),
-    instFill: document.getElementById('instFill'),
 
-    slotLmb: document.getElementById('slotLmb'),
-    cdLmb: document.getElementById('cdLmb'),
-    slotRmb: document.getElementById('slotRmb'),
-    cdRmb: document.getElementById('cdRmb'),
-    slotSpace: document.getElementById('slotSpace'),
-    nameSpace: document.getElementById('nameSpace'),
-    cdSpace: document.getElementById('cdSpace'),
-    slotE: document.getElementById('slotE'),
-    iconE: document.getElementById('iconE'),
-    nameE: document.getElementById('nameE'),
-    cdE: document.getElementById('cdE'),
+    hpHearts: document.getElementById('hpHearts'),
+    hudKillsSmall: document.getElementById('hudKillsSmall'),
+    slotKatana: document.getElementById('slotKatana'),
+    cdKatana: document.getElementById('cdKatana'),
+    slotShuriken: document.getElementById('slotShuriken'),
+    nameShuriken: document.getElementById('nameShuriken'),
+    cdShuriken: document.getElementById('cdShuriken'),
+    slotParry: document.getElementById('slotParry'),
+    cdParry: document.getElementById('cdParry'),
+    slotSmoke: document.getElementById('slotSmoke'),
+    cdSmoke: document.getElementById('cdSmoke'),
+    slotClone: document.getElementById('slotClone'),
+    cdClone: document.getElementById('cdClone'),
 
-    draftOverlay: document.getElementById('draftOverlay'),
-    draftComebackBadge: document.getElementById('draftComebackBadge'),
-    draftTimerFill: document.getElementById('draftTimerFill'),
-    draftTimerText: document.getElementById('draftTimerText'),
-    draftCards: document.getElementById('draftCards'),
-    draftWaitMsg: document.getElementById('draftWaitMsg'),
+    deathToast: document.getElementById('deathToast'),
+    deathToastTitle: document.getElementById('deathToastTitle'),
+    deathToastSub: document.getElementById('deathToastSub'),
 
     victoryOverlay: document.getElementById('victoryOverlay'),
     victoryTitle: document.getElementById('victoryTitle'),
@@ -70,52 +54,12 @@
   };
 
   let selectedColor = 0;
-  let selectedTop = localStorage.getItem('rb_top') || 'balance';
-  if (!C.TOPS[selectedTop]) selectedTop = 'balance';
-
-  const savedNick = localStorage.getItem('rb_nick');
-  dom.nickInput.value = savedNick || ('Волчок-' + Math.floor(10 + Math.random() * 89));
-  const savedColor = parseInt(localStorage.getItem('rb_color'), 10);
+  const savedNick = localStorage.getItem('sd_nick');
+  dom.nickInput.value = savedNick || 'Хандзо';
+  const savedColor = parseInt(localStorage.getItem('sd_color'), 10);
   if (!isNaN(savedColor) && savedColor >= 0 && savedColor < C.COLORS.length) {
     selectedColor = savedColor;
   }
-
-  function renderTopDetail(tid) {
-    const t = C.TOPS[tid] || C.TOPS.balance;
-    dom.topDetailBox.innerHTML = `
-      <div class="wd-head">
-        <span class="wd-ico">${t.icon}</span>
-        <div>
-          <div class="wd-title">${t.name}</div>
-          <div class="wd-role">${t.role}</div>
-        </div>
-      </div>
-      <div class="wd-desc">${t.desc}</div>
-      <div class="wd-stats">
-        <div class="wd-stat"><span>СКОРОСТЬ</span><div class="wd-bar"><span style="width:${t.stats.speed}%"></span></div></div>
-        <div class="wd-stat"><span>УПРАВЛЯЕМОСТЬ</span><div class="wd-bar"><span style="width:${t.stats.control}%"></span></div></div>
-        <div class="wd-stat"><span>МАССА / УДАР</span><div class="wd-bar"><span style="width:${t.stats.mass}%"></span></div></div>
-      </div>
-    `;
-  }
-
-  C.TOP_ORDER.forEach((tid) => {
-    const t = C.TOPS[tid];
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'weapon-btn' + (tid === selectedTop ? ' active' : '');
-    btn.innerHTML = `<span class="w-ico">${t.icon}</span><span class="w-name">${t.name}</span><span class="w-tag">${t.tag}</span>`;
-    btn.addEventListener('click', () => {
-      selectedTop = tid;
-      localStorage.setItem('rb_top', tid);
-      dom.topPicker.querySelectorAll('.weapon-btn').forEach((el, idx) => {
-        el.classList.toggle('active', C.TOP_ORDER[idx] === tid);
-      });
-      renderTopDetail(tid);
-    });
-    dom.topPicker.appendChild(btn);
-  });
-  renderTopDetail(selectedTop);
 
   C.COLORS.forEach((col, idx) => {
     const sw = document.createElement('button');
@@ -126,68 +70,30 @@
     sw.title = col.name;
     sw.addEventListener('click', () => {
       selectedColor = idx;
-      localStorage.setItem('rb_color', String(idx));
+      localStorage.setItem('sd_color', String(idx));
       dom.colorPicker.querySelectorAll('.color-swatch').forEach((el, i) => el.classList.toggle('active', i === idx));
     });
     dom.colorPicker.appendChild(sw);
   });
 
-  function setStatus(msg, isError) {
-    if (!msg) {
-      dom.netStatus.classList.add('hidden');
-      dom.netStatus.textContent = '';
-      return;
-    }
-    dom.netStatus.classList.remove('hidden');
-    dom.netStatus.classList.toggle('error', !!isError);
-    dom.netStatus.textContent = msg;
+  function syncModeUI() {
+    const isDuel = dom.modeSelect.value === 'duel';
+    dom.botCountField.style.opacity = isDuel ? '0.4' : '1';
+    dom.botCountSelect.disabled = isDuel;
   }
+  dom.modeSelect.addEventListener('change', syncModeUI);
+  syncModeUI();
 
-  function getOpts() {
-    const nick = (dom.nickInput.value || '').trim().slice(0, 14) || 'Волчок';
-    localStorage.setItem('rb_nick', nick);
-    return {
+  dom.btnPlay.addEventListener('click', () => {
+    A.unlock();
+    const nick = (dom.nickInput.value || '').trim().slice(0, 14) || 'Синоби';
+    localStorage.setItem('sd_nick', nick);
+    G.startMatch({
       name: nick,
-      topId: selectedTop,
-      targetWins: parseInt(dom.winsSelect.value, 10) || 3,
-      botCount: parseInt(dom.botCountSelect.value, 10) || 0,
-      ghostsEnabled: !!dom.ghostToggle.checked,
+      mode: dom.modeSelect.value,
+      difficulty: dom.diffSelect.value,
+      botCount: parseInt(dom.botCountSelect.value, 10) || 5,
       colorIdx: selectedColor
-    };
-  }
-
-  dom.btnPlaySolo.addEventListener('click', () => {
-    A.unlock();
-    setStatus('', false);
-    G.startSolo(getOpts());
-  });
-
-  dom.btnCreateRoom.addEventListener('click', () => {
-    A.unlock();
-    G.startHostRoom(getOpts(), setStatus);
-  });
-
-  dom.btnJoinRoom.addEventListener('click', () => {
-    A.unlock();
-    G.joinRemoteRoom(dom.roomCodeInput.value.trim(), getOpts(), setStatus);
-  });
-
-  dom.roomCodeInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      A.unlock();
-      G.joinRemoteRoom(dom.roomCodeInput.value.trim(), getOpts(), setStatus);
-    }
-  });
-
-  dom.btnCopyLink.addEventListener('click', () => {
-    const code = RB.Net.getRoomCode();
-    if (!code) return;
-    const url = `${window.location.origin}${window.location.pathname}?room=${code}`;
-    navigator.clipboard?.writeText(url).then(() => {
-      dom.btnCopyLink.textContent = '✅ Скопировано!';
-      setTimeout(() => { dom.btnCopyLink.textContent = '📋 Скопировать ссылку'; }, 1800);
-    }).catch(() => {
-      window.prompt('Скопируй ссылку для друзей:', url);
     });
   });
 
@@ -195,13 +101,6 @@
   dom.btnMenu.addEventListener('click', () => G.returnToMenu());
   dom.btnRematch.addEventListener('click', () => G.rematch());
   dom.btnVictoryMenu.addEventListener('click', () => G.returnToMenu());
-
-  const params = new URLSearchParams(window.location.search);
-  const inviteRoom = params.get('room');
-  if (inviteRoom) {
-    dom.roomCodeInput.value = inviteRoom.toUpperCase().slice(0, 6);
-    setStatus(`Приглашение в комнату ${dom.roomCodeInput.value} — выбери волчок, ник и нажми «Войти»!`, false);
-  }
 
   G.init(dom.canvas, dom);
 })();
