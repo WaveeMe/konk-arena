@@ -6,7 +6,7 @@
   <title>КонкАрена: Гладиаторский блиц</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,700;0,800;0,900;1,800;1,900&family=Rubik:wght@500;700;800;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800;900&family=Russo+One&family=Sofia+Sans+Extra+Condensed:ital,wght@0,800;0,900;1,800;1,900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
@@ -172,7 +172,12 @@
         </div>
       </div>
 
-      <!-- Center announcements / killfeed -->
+      <!-- Center announcements, 3-2-1 countdown & killfeed -->
+      <div class="hud-countdown hidden" id="hud-countdown">
+        <div class="countdown-round-tag" id="countdown-round-tag">РАУНД 1</div>
+        <div class="countdown-num" id="countdown-num">3</div>
+        <div class="countdown-hint">ПРИГОТОВЬСЯ К БОЮ!</div>
+      </div>
       <div class="hud-announcement" id="hud-announcement"></div>
       <div class="hud-killfeed" id="hud-killfeed"></div>
 

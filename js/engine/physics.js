@@ -180,8 +180,8 @@ KA.Physics = (() => {
       let vx = (n.x - n.oldX) * d;
       let vy = (n.y - n.oldY) * d;
 
-      // Clamp extreme velocity to keep simulation rock-solid
-      const maxStepVel = (c.detached ? 1850 : 1520) * subDt;
+      // Clamp extreme velocity to keep simulation rock-solid & readable
+      const maxStepVel = (c.detached ? 1320 : 1120) * subDt;
       const vLen = Math.hypot(vx, vy);
       if (vLen > maxStepVel) {
         vx = (vx / vLen) * maxStepVel;
@@ -225,7 +225,7 @@ KA.Physics = (() => {
       const spinDir = g.spinDir || 1;
       const tx = -dy / dist * spinDir;
       const ty =  dx / dist * spinDir;
-      const targetOrbitalSpeed = 1080 + lvl * 135;
+      const targetOrbitalSpeed = 790 + lvl * 100;
       const curTan = ((ball.x - ball.oldX) * tx + (ball.y - ball.oldY) * ty) / subDt;
       const boost = Math.max(0, targetOrbitalSpeed - curTan) * 9.5 * subDt * subDt;
       ball.x += tx * boost;
@@ -597,7 +597,7 @@ KA.Physics = (() => {
     const iy = impDirY / impLen;
 
     // Apply chunky knockback!
-    const knockPower = (360 + t * 520) * (0.85 + mass * 0.25) * kbResist;
+    const knockPower = (270 + t * 390) * (0.85 + mass * 0.25) * kbResist;
     if (victim.anchorTimer <= 0) {
       victim.knockVx += ix * knockPower;
       victim.knockVy += iy * knockPower;

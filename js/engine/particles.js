@@ -211,10 +211,12 @@ KA.Particles = (() => {
       ctx.globalAlpha = a;
       ctx.translate(t.x, t.y);
       ctx.scale(t.scale * pop, t.scale * pop);
-      ctx.font = '900 italic 26px Montserrat, sans-serif';
+      ctx.font = '900 32px Fortnite, "Sofia Sans Extra Condensed", "Russo One", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.lineWidth = 6;
+      ctx.lineJoin = 'round';
+      ctx.miterLimit = 2;
+      ctx.lineWidth = 6.5;
       ctx.strokeStyle = '#161024';
       ctx.strokeText(t.text, 0, 0);
       ctx.fillStyle = t.color;

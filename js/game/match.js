@@ -5,7 +5,7 @@ window.KA = window.KA || {};
 
 KA.Match = (() => {
   const state = {
-    phase: 'menu', // 'menu' | 'draft' | 'playing' | 'round_end' | 'victory'
+    phase: 'menu', // 'menu' | 'draft' | 'countdown' | 'playing' | 'round_end' | 'victory'
     paused: false,
     mapId: 'coliseum',
     playerSkin: 'anvil',
@@ -16,6 +16,8 @@ KA.Match = (() => {
 
     currentRound: 0,
     draftStage: 0,
+    countdownTimer: 0,
+    lastCountdownInt: 0,
     roundTimeLeft: KA.CONFIG.ROUND_DURATION,
     roundEndTimer: 0,
     draftTimer: 0,
@@ -121,7 +123,9 @@ KA.Match = (() => {
 
   function startNextRound() {
     state.currentRound++;
-    state.phase = 'playing';
+    state.phase = 'countdown';
+    state.countdownTimer = KA.CONFIG.COUNTDOWN_DURATION;
+    state.lastCountdownInt = Math.ceil(state.countdownTimer) + 1;
     state.roundTimeLeft = KA.CONFIG.ROUND_DURATION;
     state.eliminationsThisRound = 0;
     state.hitstopTimer = 0;
@@ -143,9 +147,9 @@ KA.Match = (() => {
 
     KA.UI.showHudScreen();
     KA.UI.syncSkillSlots(state.human);
-    KA.UI.announce(`РАУНД ${state.currentRound} · В БОЙ!`, 1.45);
-    KA.Audio.playRoundStart();
-    KA.Audio.setMusicMode('battle');
+    KA.UI.updateHud(state);
+    KA.Audio.updateMotionAudio(0, 0, 0, 0, false);
+    KA.Audio.setMusicMode('menu');
   }
 
   function onEliminate(victim, killer, reason) {
@@ -213,6 +217,36 @@ KA.Match = (() => {
       KA.UI.updateDraftTimer(Math.max(0, state.draftTimer), KA.CONFIG.DRAFT_TIMEOUT);
       if (state.draftTimer <= 0) {
         selectHumanDraft(0);
+      }
+      return;
+    }
+
+    // 3-2-1 Pre-Round Countdown Phase!
+    if (state.phase === 'countdown') {
+      KA.Renderer.updateEffects(dt);
+      // Let human face cursor smoothly while standing ready at spawn
+      if (state.human && state.human.alive) {
+        const dx = KA.Input.state.mouseX - state.human.x;
+        const dy = KA.Input.state.mouseY - state.human.y;
+        if (Math.hypot(dx, dy) > 8) {
+          state.human.facing = Math.atan2(dy, dx);
+        }
+      }
+      state.countdownTimer -= dt;
+      const curInt = Math.ceil(state.countdownTimer);
+      if (curInt > 0 && curInt < state.lastCountdownInt) {
+        state.lastCountdownInt = curInt;
+        KA.UI.showCountdown(state.currentRound, curInt);
+        KA.Audio.playCountdownTick(curInt);
+      }
+      if (state.countdownTimer <= 0) {
+        KA.UI.hideCountdown();
+        // Flush any clicks made during countdown so player doesn't waste LMB on frame 1
+        KA.Input.consumeCommand(state.human.id, 0);
+        state.phase = 'playing';
+        KA.UI.announce('В БОЙ!', 1.15);
+        KA.Audio.playRoundStart();
+        KA.Audio.setMusicMode('battle');
       }
       return;
     }
@@ -301,7 +335,7 @@ KA.Match = (() => {
   }
 
   function togglePause(forceVal = null) {
-    if (state.phase !== 'playing' && state.phase !== 'round_end') return;
+    if (state.phase !== 'playing' && state.phase !== 'round_end' && state.phase !== 'countdown') return;
     state.paused = forceVal !== null ? forceVal : !state.paused;
     KA.UI.setPauseModal(state.paused);
     if (state.paused) KA.Audio.updateMotionAudio(0, 0, 0, 0, false);
@@ -310,6 +344,7 @@ KA.Match = (() => {
   function quitToMenu() {
     state.paused = false;
     state.phase = 'menu';
+    KA.UI.hideCountdown();
     KA.Audio.updateMotionAudio(0, 0, 0, 0, false);
     KA.Audio.setMusicMode('menu');
     KA.UI.showMenuScreen();
@@ -323,7 +358,8 @@ KA.Match = (() => {
       state.gladiators,
       state.human ? state.human.id : null,
       KA.Input.state.mouseX,
-      KA.Input.state.mouseY
+      KA.Input.state.mouseY,
+      state.phase === 'countdown'
     );
   }
 

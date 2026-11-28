@@ -2,6 +2,14 @@
    КОНКАРЕНА: ГЛАДИАТОРСКИЙ БЛИЦ — Modern Battle Royale UI Stylesheet
    ========================================================================== */
 
+@font-face {
+  font-family: 'Fortnite';
+  src: url('../assets/fonts/fortnite.otf') format('opentype');
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   --ink: #161024;
   --ink-soft: #261b3d;
@@ -21,8 +29,18 @@
   --green-2: #19d45b;
   --green-3: #0a7a34;
   --panel-bg: rgba(20, 14, 38, 0.86);
-  --font-display: 'Montserrat', 'Rubik', system-ui, sans-serif;
-  --font-body: 'Rubik', 'Montserrat', system-ui, sans-serif;
+  --font-display: 'Fortnite', 'Sofia Sans Extra Condensed', 'Russo One', 'Rubik', system-ui, sans-serif;
+  --font-body: 'Rubik', system-ui, sans-serif;
+  --outline-heavy:
+    -2px -2px 0 #161024,
+     2px -2px 0 #161024,
+    -2px  2px 0 #161024,
+     2px  2px 0 #161024,
+     0px -3px 0 #161024,
+     0px  3px 0 #161024,
+    -3px  0px 0 #161024,
+     3px  0px 0 #161024,
+     0px  6px 0 #161024;
 }
 
 *, *::before, *::after {
@@ -626,13 +644,12 @@ html, body {
   transform: skewX(6deg);
   font-family: var(--font-display);
   font-weight: 900;
-  font-style: italic;
-  font-size: clamp(28px, 3vw, 38px);
-  letter-spacing: 0.08em;
+  font-style: normal;
+  font-size: clamp(38px, 4vw, 52px);
+  letter-spacing: 0.06em;
   color: #fff;
-  -webkit-text-stroke: 2px var(--ink);
-  text-shadow: 0 4px 0 var(--ink);
-  line-height: 1.05;
+  text-shadow: var(--outline-heavy);
+  line-height: 0.96;
 }
 
 .btn-play-sub {
@@ -789,8 +806,9 @@ html, body {
 .hud-timer-val {
   font-family: var(--font-display);
   font-weight: 900;
-  font-size: 32px;
-  line-height: 1;
+  font-size: 40px;
+  line-height: 0.94;
+  letter-spacing: 0.04em;
   color: #fff;
   text-shadow: 0 3px 0 var(--ink);
 }
@@ -842,6 +860,61 @@ html, body {
 }
 .btn-hud-mini:hover { transform: translateY(-2px); background: #3c2c6b; }
 
+/* Center 3-2-1 Pre-Round Countdown */
+.hud-countdown {
+  position: absolute;
+  top: 46%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+  z-index: 25;
+}
+
+.countdown-round-tag {
+  padding: 5px 22px;
+  border-radius: 10px;
+  border: 3px solid var(--ink);
+  transform: skewX(-8deg);
+  background: linear-gradient(180deg, #5be8ff, #1278ff);
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 22px;
+  letter-spacing: 0.08em;
+  color: #fff;
+  text-shadow: 0 2px 0 var(--ink);
+  box-shadow: 0 5px 0 var(--ink);
+}
+
+.countdown-num {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: clamp(92px, 12vw, 148px);
+  line-height: 0.92;
+  color: #ffe85e;
+  text-shadow: var(--outline-heavy), 0 0 42px rgba(255, 174, 0, 0.85);
+  animation: countPop 0.95s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+
+.countdown-hint {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 24px;
+  letter-spacing: 0.08em;
+  color: #ffffff;
+  text-shadow: var(--outline-heavy);
+}
+
+@keyframes countPop {
+  0%   { transform: scale(1.85); opacity: 0; }
+  25%  { transform: scale(0.95); opacity: 1; }
+  45%  { transform: scale(1.04); opacity: 1; }
+  100% { transform: scale(0.96); opacity: 0.95; }
+}
+
 /* Center Announcement & Killfeed */
 .hud-announcement {
   position: absolute;
@@ -850,11 +923,11 @@ html, body {
   transform: translateX(-50%) scale(0.8);
   font-family: var(--font-display);
   font-weight: 900;
-  font-style: italic;
-  font-size: clamp(30px, 4vw, 54px);
+  font-style: normal;
+  font-size: clamp(38px, 5vw, 68px);
+  letter-spacing: 0.04em;
   color: #ffe761;
-  -webkit-text-stroke: 2.5px var(--ink);
-  text-shadow: 0 6px 0 var(--ink), 0 0 32px rgba(255, 162, 0, 0.7);
+  text-shadow: var(--outline-heavy), 0 0 32px rgba(255, 162, 0, 0.7);
   opacity: 0;
   transition: opacity 0.2s, transform 0.25s cubic-bezier(0.2, 1.5, 0.4, 1);
   text-align: center;
@@ -1181,11 +1254,11 @@ html, body {
   margin: 0;
   font-family: var(--font-display);
   font-weight: 900;
-  font-style: italic;
-  font-size: clamp(28px, 3.6vw, 44px);
+  font-style: normal;
+  font-size: clamp(40px, 5vw, 62px);
+  letter-spacing: 0.05em;
   color: #ffe666;
-  -webkit-text-stroke: 2px var(--ink);
-  text-shadow: 0 5px 0 var(--ink);
+  text-shadow: var(--outline-heavy);
 }
 
 .draft-subtitle {
@@ -1366,11 +1439,11 @@ html, body {
   margin: 4px 0 12px;
   font-family: var(--font-display);
   font-weight: 900;
-  font-style: italic;
-  font-size: clamp(28px, 3.8vw, 42px);
+  font-style: normal;
+  font-size: clamp(38px, 4.8vw, 58px);
+  letter-spacing: 0.05em;
   color: #ffe566;
-  -webkit-text-stroke: 2px var(--ink);
-  text-shadow: 0 5px 0 var(--ink);
+  text-shadow: var(--outline-heavy);
 }
 
 .victory-winner-banner {
@@ -1483,8 +1556,9 @@ html, body {
   margin: 0;
   font-family: var(--font-display);
   font-weight: 900;
-  font-style: italic;
-  font-size: 24px;
+  font-style: normal;
+  font-size: 34px;
+  letter-spacing: 0.04em;
   color: #ffe266;
   text-shadow: 0 3px 0 var(--ink);
 }

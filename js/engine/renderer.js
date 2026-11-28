@@ -52,7 +52,7 @@ KA.Renderer = (() => {
     return img && img.complete && img.naturalWidth > 0;
   }
 
-  function render(ctx, arena, gladiators, humanId, mouseX, mouseY) {
+  function render(ctx, arena, gladiators, humanId, mouseX, mouseY, isCountdown = false) {
     const W = KA.CONFIG.CANVAS_W;
     const H = KA.CONFIG.CANVAS_H;
 
@@ -60,10 +60,15 @@ KA.Renderer = (() => {
     ctx.clearRect(0, 0, W, H);
     ctx.translate(shakeX, shakeY);
 
-    // 1. Full Arena Background Map (entire arena visible!)
+    // 1. Full Arena Background Map (zoomed smoothly so the playable octagon is huge & spacious!)
     const mapImg = images['map_' + arena.map.id];
+    const zoom = arena.map.mapZoom || 1.0;
     if (isReady(mapImg)) {
-      ctx.drawImage(mapImg, 0, 0, W, H);
+      const drawW = W * zoom;
+      const drawH = H * zoom;
+      const drawX = arena.cx - (arena.cx / W) * drawW;
+      const drawY = arena.cy - (arena.cy / H) * drawH;
+      ctx.drawImage(mapImg, drawX, drawY, drawW, drawH);
     } else {
       ctx.fillStyle = arena.map.sandColor;
       ctx.fillRect(0, 0, W, H);
@@ -130,7 +135,7 @@ KA.Renderer = (() => {
     for (let i = 0; i < gladiators.length; i++) {
       const g = gladiators[i];
       if (!g.alive) continue;
-      renderOverheadBar(ctx, g);
+      renderOverheadBar(ctx, g, isCountdown && g.isHuman);
     }
 
     // 12. Crisp Tactical Reticle at Cursor
@@ -325,19 +330,19 @@ KA.Renderer = (() => {
 
       // Alternating flat/edge chain links for authentic forged-chain depth
       const isFlat = i % 2 === 0;
-      const rx = len * 0.58;
-      const ry = isFlat ? 5.6 : 3.2;
+      const rx = len * 0.56;
+      const ry = isFlat ? 4.4 : 2.5;
 
       // Dark comic outline
       ctx.strokeStyle = '#161024';
-      ctx.lineWidth = isFlat ? 6.5 : 5.5;
+      ctx.lineWidth = isFlat ? 5.2 : 4.4;
       ctx.beginPath();
       ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
       ctx.stroke();
 
       // Metallic steel body (warms slightly when superheated)
       ctx.strokeStyle = c.heat > 0.65 ? '#ffd485' : (isFlat ? '#b7c7db' : '#7c8ca1');
-      ctx.lineWidth = isFlat ? 3.2 : 2.6;
+      ctx.lineWidth = isFlat ? 2.5 : 2.1;
       ctx.beginPath();
       ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
       ctx.stroke();
@@ -597,14 +602,35 @@ KA.Renderer = (() => {
     ctx.restore();
   }
 
-  function renderOverheadBar(ctx, g) {
-    const bw = 58;
-    const bh = 8;
+  function renderOverheadBar(ctx, g, showSpawnPointer = false) {
+    const bw = 48;
+    const bh = 6.5;
     const x = g.x - bw * 0.5;
-    const y = g.y - KA.CONFIG.BODY_RADIUS - 24;
+    const y = g.y - KA.CONFIG.BODY_RADIUS - 20;
     const frac = Math.max(0, g.hp / KA.CONFIG.MAX_HP);
 
     ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.miterLimit = 2;
+
+    // Pulsing "ВЫ" pointer during 3-2-1 pre-round countdown!
+    if (showSpawnPointer) {
+      const bob = Math.sin(animTime * 9) * 5;
+      ctx.strokeStyle = '#ffe259';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(g.x, g.y, KA.CONFIG.BODY_RADIUS + 14 + Math.sin(animTime * 8) * 4, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.font = '900 22px Fortnite, "Sofia Sans Extra Condensed", "Russo One", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#161024';
+      ctx.strokeText('▼ ВЫ', g.x, y - 24 + bob);
+      ctx.fillStyle = '#ffe55c';
+      ctx.fillText('▼ ВЫ', g.x, y - 24 + bob);
+    }
+
     // Name tag
     ctx.font = '800 12px Rubik, sans-serif';
     ctx.textAlign = 'center';
@@ -616,14 +642,14 @@ KA.Renderer = (() => {
 
     // HP Bar frame
     ctx.fillStyle = '#161024';
-    roundRect(ctx, x - 2, y - 2, bw + 4, bh + 4, 5);
+    roundRect(ctx, x - 2, y - 2, bw + 4, bh + 4, 4);
     ctx.fill();
 
     // HP Fill
     const fillColor = frac > 0.45 ? (g.isHuman ? '#2ef577' : '#ff5a45') : '#ff2b4a';
     ctx.fillStyle = fillColor;
     if (frac > 0) {
-      roundRect(ctx, x, y, Math.max(4, bw * frac), bh, 3);
+      roundRect(ctx, x, y, Math.max(4, bw * frac), bh, 2.5);
       ctx.fill();
     }
     ctx.restore();

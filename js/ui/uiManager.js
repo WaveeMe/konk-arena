@@ -427,6 +427,24 @@ KA.UI = (() => {
     }
   }
 
+  function showCountdown(roundNum, num) {
+    const box = $('hud-countdown');
+    const tag = $('countdown-round-tag');
+    const numEl = $('countdown-num');
+    tag.textContent = `РАУНД ${roundNum}`;
+    numEl.textContent = String(num);
+    box.classList.remove('hidden');
+    // Restart pop animation cleanly for each tick 3 -> 2 -> 1
+    numEl.style.animation = 'none';
+    void numEl.offsetWidth;
+    numEl.style.animation = '';
+  }
+
+  function hideCountdown() {
+    const box = $('hud-countdown');
+    if (box) box.classList.add('hidden');
+  }
+
   function announce(msg, durationSec = 1.6) {
     const el = $('hud-announcement');
     el.textContent = msg;
@@ -488,6 +506,8 @@ KA.UI = (() => {
     updateDraftTimer,
     syncSkillSlots,
     updateHud,
+    showCountdown,
+    hideCountdown,
     announce,
     pushKillfeed,
     showVictoryScreen,

@@ -26,7 +26,7 @@ KA.BotAI = (() => {
   function computeCommand(bot, dt, arena, allGladiators, difficultyKey, seq) {
     const diff = KA.CONFIG.DIFFICULTY[difficultyKey] || KA.CONFIG.DIFFICULTY.normal;
     const mem = getMem(bot);
-    mem.orbitPhase += dt * (3.8 + diff.spinSkill * 2.4) * mem.orbitDir;
+    mem.orbitPhase += dt * (2.6 + diff.spinSkill * 1.7) * mem.orbitDir;
     mem.switchTimer -= dt;
     if (mem.switchTimer <= 0) {
       mem.switchTimer = 1.6 + Math.random() * 2.4;
@@ -81,9 +81,9 @@ KA.BotAI = (() => {
     let dangerDist = 9999;
     for (const e of livingEnemies) {
       const eb = e.chain.nodes[e.chain.nodes.length - 1];
-      if (e.chain.speed < 440) continue;
+      if (e.chain.speed < 320) continue;
       const d = Math.hypot(eb.x - bot.x, eb.y - bot.y);
-      if (d < 135 && d < dangerDist) {
+      if (d < 120 && d < dangerDist) {
         // Check if moving toward bot
         const toBotX = bot.x - eb.x;
         const toBotY = bot.y - eb.y;
@@ -124,21 +124,21 @@ KA.BotAI = (() => {
       const idealRange = chainLen * 0.92;
       const angToEnemy = Math.atan2(target.y - bot.y, target.x - bot.x);
 
-      if (bot.chain.speed < 500 && distToEnemy > 130) {
-        // Wind up the ball by tracing a tight fast circle while closing in!
-        const windRadius = 92;
-        aimX = bot.x + Math.cos(mem.orbitPhase) * windRadius + Math.cos(angToEnemy) * 58 * diff.aggro;
-        aimY = bot.y + Math.sin(mem.orbitPhase) * windRadius + Math.sin(angToEnemy) * 58 * diff.aggro;
-      } else if (distToEnemy > idealRange + 45) {
+      if (bot.chain.speed < 360 && distToEnemy > 110) {
+        // Wind up the ball by tracing a smooth circle while closing in!
+        const windRadius = 78;
+        aimX = bot.x + Math.cos(mem.orbitPhase) * windRadius + Math.cos(angToEnemy) * 48 * diff.aggro;
+        aimY = bot.y + Math.sin(mem.orbitPhase) * windRadius + Math.sin(angToEnemy) * 48 * diff.aggro;
+      } else if (distToEnemy > idealRange + 42) {
         // Approach with a slight curving arc so ball stays hot!
-        const curve = 0.45 * mem.orbitDir;
-        aimX = bot.x + Math.cos(angToEnemy + curve) * 160;
-        aimY = bot.y + Math.sin(angToEnemy + curve) * 160;
+        const curve = 0.42 * mem.orbitDir;
+        aimX = bot.x + Math.cos(angToEnemy + curve) * 135;
+        aimY = bot.y + Math.sin(angToEnemy + curve) * 135;
       } else {
-        // Sweet spot! Cut sharply around opponent to whip the ball across their face!
+        // Sweet spot! Cut smoothly around opponent to whip the ball across them!
         const tangent = angToEnemy + (Math.PI * 0.56) * mem.orbitDir;
-        aimX = bot.x + Math.cos(tangent) * 145 + Math.cos(mem.orbitPhase) * 35;
-        aimY = bot.y + Math.sin(tangent) * 145 + Math.sin(mem.orbitPhase) * 35;
+        aimX = bot.x + Math.cos(tangent) * 125 + Math.cos(mem.orbitPhase) * 28;
+        aimY = bot.y + Math.sin(tangent) * 125 + Math.sin(mem.orbitPhase) * 28;
       }
 
       // Offensive Skill Usage

@@ -119,7 +119,7 @@ KA.Audio = (() => {
 
     // Whoosh driven primarily by player's ball, plus subtle awareness of lethal nearby balls
     const effSpeed = Math.max(playerBallSpeed, maxArenaBallSpeed * 0.62);
-    const norm = Math.max(0, Math.min(1, (effSpeed - 220) / 1050));
+    const norm = Math.max(0, Math.min(1, (effSpeed - 170) / 760));
 
     const targetWhoosh = norm * norm * 0.28;
     const targetFreq = 220 + norm * 1250;
@@ -493,6 +493,25 @@ KA.Audio = (() => {
     });
   }
 
+  // Pre-round 3-2-1 Countdown Tick
+  function playCountdownTick(num = 3) {
+    if (!ensureContext()) return;
+    const now = ctx.currentTime;
+    const pitchMap = { 3: 440, 2: 523.25, 1: 659.25 };
+    const freq = pitchMap[num] || 440;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.exponentialRampToValueAtTime(freq * 0.96, now + 0.16);
+    g.gain.setValueAtTime(0.26, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+    osc.connect(g);
+    g.connect(sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.21);
+  }
+
   // Round Start Horn / Gong
   function playRoundStart() {
     if (!ensureContext()) return;
@@ -696,6 +715,7 @@ KA.Audio = (() => {
     playTurboSpin,
     playGhostWave,
     playEliminate,
+    playCountdownTick,
     playRoundStart,
     playFanfare,
     playUiClick,

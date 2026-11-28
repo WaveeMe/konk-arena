@@ -11,31 +11,32 @@ KA.CONFIG = {
 
   // Round & Match
   ROUND_DURATION: 50,         // 45-60 seconds per round
+  COUNTDOWN_DURATION: 3.0,    // 3-2-1 pre-round readiness timer!
   SHRINK_DURATION: 28,        // Seconds for arena walls to close from full -> min
   MIN_ARENA_SCALE: 0.36,      // Minimum octagon scale during overtime
   DRAFT_TIMEOUT: 16,          // Seconds for skill pick auto-selection
   ROUND_END_DELAY: 2.3,       // Pause after round finishes
 
-  // Gladiator Base Stats
+  // Gladiator Base Stats (compact & tactical for spacious arena feel!)
   MAX_HP: 100,
-  BODY_RADIUS: 25,
-  BODY_ACCEL: 2450,
-  BODY_MAX_SPEED: 375,
-  BODY_FRICTION: 0.86,        // Per 60Hz tick
+  BODY_RADIUS: 18,
+  BODY_ACCEL: 1520,
+  BODY_MAX_SPEED: 258,
+  BODY_FRICTION: 0.85,        // Per 60Hz tick
   KNOCKBACK_DAMPING: 0.915,
 
   // Chain & Ball Base Physics
   CHAIN_NODES: 9,             // 0 = hand anchor, last = spiked ball
-  CHAIN_BASE_LENGTH: 158,
-  BALL_RADIUS: 23,
+  CHAIN_BASE_LENGTH: 122,
+  BALL_RADIUS: 16.5,
   BALL_MASS: 1.0,
-  BALL_AIR_DRAG: 0.9945,      // Very low drag so ball keeps glorious arc momentum!
-  BALL_SPEED_DAMAGE_MIN: 420, // Below this speed: pushback only (0 damage)
-  BALL_SPEED_DAMAGE_MAX: 1220,// Speed for max 45 damage
+  BALL_AIR_DRAG: 0.9942,      // Smooth weighty arc momentum
+  BALL_SPEED_DAMAGE_MIN: 310, // Below this speed: pushback only (0 damage)
+  BALL_SPEED_DAMAGE_MAX: 900, // Speed for max 45 damage
   BALL_MIN_DAMAGE: 14,
   BALL_MAX_DAMAGE: 45,
   WALL_SLAM_BONUS: 10,
-  WALL_SLAM_MIN_SPEED: 340,
+  WALL_SLAM_MIN_SPEED: 255,
   WALL_SLAM_WINDOW: 0.95,     // Seconds after being hit when wall slam counts
 
   // Impact Feel (Hit-stop & Screen Shake)
@@ -44,26 +45,27 @@ KA.CONFIG = {
   CLASH_HITSTOP: 0.034,
 
   // Ghost Mode
-  GHOST_SPEED: 430,
+  GHOST_SPEED: 310,
   GHOST_WAVE_CD: 5.0,
-  GHOST_WAVE_RADIUS: 185,
-  GHOST_WAVE_IMPULSE: 360,
+  GHOST_WAVE_RADIUS: 175,
+  GHOST_WAVE_IMPULSE: 290,
 
   // Scoring
   SCORE_ELIMINATION: 3,
   SCORE_ROUND_WIN: 5,
   SCORE_SURVIVE_STEP: 1,
 
-  // Maps (calibrated to exact inner wooden octagon walls of both arena art assets!)
+  // Maps (zoomed 1.24x so the playable wooden octagon fills the screen spaciously!)
   MAPS: {
     coliseum: {
       id: 'coliseum',
       name: 'Солнечный Колизей',
       image: 'assets/arenas/arena_coliseum.jpg',
+      mapZoom: 1.24,
       cx: 800,
       cy: 458,
-      rx: 382,
-      ry: 312,
+      rx: 472,
+      ry: 384,
       diagRatio: 0.96,
       sandColor: '#e9b75b',
       dustColor: 'rgba(242, 200, 114, 0.72)',
@@ -73,10 +75,11 @@ KA.CONFIG = {
       id: 'torchpit',
       name: 'Факельная Яма',
       image: 'assets/arenas/arena_torchpit.jpg',
+      mapZoom: 1.24,
       cx: 800,
       cy: 450,
-      rx: 368,
-      ry: 326,
+      rx: 454,
+      ry: 400,
       diagRatio: 0.95,
       sandColor: '#d9893e',
       dustColor: 'rgba(222, 145, 76, 0.72)',

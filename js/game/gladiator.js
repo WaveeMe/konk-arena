@@ -178,8 +178,8 @@ KA.Gladiator = class Gladiator {
   getHandAnchor() {
     // Matches the outstretched right gauntlet on our top-down gladiator sprite!
     const a = this.facing;
-    const forward = 14;
-    const right = 18;
+    const forward = 10;
+    const right = 13;
     return {
       x: this.x + Math.cos(a) * forward - Math.sin(a) * right,
       y: this.y + Math.sin(a) * forward + Math.cos(a) * right
@@ -325,28 +325,28 @@ KA.Gladiator = class Gladiator {
 
     if (lmbId === 'base_dash') {
       // Base Dash: snappy burst forward
-      this.vx = ux * 740;
-      this.vy = uy * 740;
-      this.invulnTimer = 0.10;
+      this.vx = ux * 540;
+      this.vy = uy * 540;
+      this.invulnTimer = 0.12;
       KA.Audio.playDash(false);
-      KA.Particles.spawnDust(this.x, this.y, 7, arena.map.dustColor, 130);
-      KA.Particles.spawnRing(this.x, this.y, 52, '#7df5ff', 4, 0.22);
+      KA.Particles.spawnDust(this.x, this.y, 7, arena.map.dustColor, 110);
+      KA.Particles.spawnRing(this.x, this.y, 44, '#7df5ff', 4, 0.22);
     } else if (lmbId === 'lmb_anchor') {
       // Anchor ("Вкопаться"): fix position, zero knockback, pull ball rapidly inward!
       this.anchorTimer = 0.75;
       this.knockVx = 0;
       this.knockVy = 0;
       KA.Audio.playAnchor();
-      KA.Particles.spawnRing(this.x, this.y, 72 + lvl * 12, '#7df5ff', 6, 0.34);
-      KA.Particles.spawnDust(this.x, this.y, 10, arena.map.dustColor, 150);
+      KA.Particles.spawnRing(this.x, this.y, 60 + lvl * 10, '#7df5ff', 5, 0.34);
+      KA.Particles.spawnDust(this.x, this.y, 10, arena.map.dustColor, 125);
       if (lvl >= 3) {
         // Bonus tangential snap on ball when anchoring at max rank
         const ball = this.chain.nodes[this.chain.nodes.length - 1];
         const rx = ball.x - this.x;
         const ry = ball.y - this.y;
         const rLen = Math.hypot(rx, ry) || 1;
-        ball.oldX -= (-ry / rLen) * 580 * subDt;
-        ball.oldY -= ( rx / rLen) * 580 * subDt;
+        ball.oldX -= (-ry / rLen) * 440 * subDt;
+        ball.oldY -= ( rx / rLen) * 440 * subDt;
       }
     } else if (lmbId === 'lmb_snap') {
       // Whip Snap ("Щелчок"): violently accelerate ball toward cursor!
@@ -354,29 +354,29 @@ KA.Gladiator = class Gladiator {
       const bx = mx - ball.x;
       const by = my - ball.y;
       const bLen = Math.hypot(bx, by) || 1;
-      const impulse = (820 + (lvl - 1) * 185) * subDt;
+      const impulse = (630 + (lvl - 1) * 140) * subDt;
       ball.oldX -= (bx / bLen) * impulse;
       ball.oldY -= (by / bLen) * impulse;
       KA.Audio.playWhipSnap();
-      KA.Particles.spawnSparks(ball.x, ball.y, 16, '#ffe066', 180, 520, Math.atan2(by, bx), 1.0);
-      KA.Particles.spawnRing(ball.x, ball.y, 64, '#ffae2b', 5, 0.25);
+      KA.Particles.spawnSparks(ball.x, ball.y, 16, '#ffe066', 160, 440, Math.atan2(by, bx), 1.0);
+      KA.Particles.spawnRing(ball.x, ball.y, 54, '#ffae2b', 5, 0.25);
     } else if (lmbId === 'lmb_evade') {
       // Evade Dash ("Рывок-уклонение"): fast dodge preserving ball inertia + brief invuln!
-      const dashSpd = 860 + (lvl - 1) * 110;
+      const dashSpd = 640 + (lvl - 1) * 80;
       this.vx = ux * dashSpd;
       this.vy = uy * dashSpd;
-      this.invulnTimer = 0.24 + (lvl - 1) * 0.05;
+      this.invulnTimer = 0.26 + (lvl - 1) * 0.05;
       // Preserve & subtly amplify ball whip velocity perpendicular to dash!
       if (lvl >= 2 && !this.chain.detached) {
         const ball = this.chain.nodes[this.chain.nodes.length - 1];
         const bvx = ball.x - ball.oldX;
         const bvy = ball.y - ball.oldY;
-        ball.oldX = ball.x - bvx * (1.15 + (lvl - 2) * 0.12);
-        ball.oldY = ball.y - bvy * (1.15 + (lvl - 2) * 0.12);
+        ball.oldX = ball.x - bvx * (1.14 + (lvl - 2) * 0.10);
+        ball.oldY = ball.y - bvy * (1.14 + (lvl - 2) * 0.10);
       }
       KA.Audio.playDash(true);
-      KA.Particles.spawnSparks(this.x, this.y, 10, '#5be8ff', 120, 320);
-      KA.Particles.spawnRing(this.x, this.y, 62, '#5be8ff', 5, 0.24);
+      KA.Particles.spawnSparks(this.x, this.y, 10, '#5be8ff', 100, 280);
+      KA.Particles.spawnRing(this.x, this.y, 52, '#5be8ff', 5, 0.24);
     }
   }
 
@@ -390,16 +390,16 @@ KA.Gladiator = class Gladiator {
       // Parry ("Парирование"): 0.5s window (+0.15s per level)
       this.parryTimer = 0.50 + (lvl - 1) * 0.15;
       KA.Audio.playParryStart();
-      KA.Particles.spawnRing(this.x, this.y, 82, '#ffe054', 6, 0.35);
+      KA.Particles.spawnRing(this.x, this.y, 70, '#ffe054', 5, 0.35);
       const ball = this.chain.nodes[this.chain.nodes.length - 1];
-      KA.Particles.spawnRing(ball.x, ball.y, 58, '#f08cff', 5, 0.35);
+      KA.Particles.spawnRing(ball.x, ball.y, 48, '#f08cff', 5, 0.35);
     } else if (rmbId === 'rmb_cannon') {
       // Cannonball Shot ("Выстрел ядром"): detach ball & fire like a blazing missile, returns after 1.5s!
       const ball = this.chain.nodes[this.chain.nodes.length - 1];
       const dx = mx - ball.x;
       const dy = my - ball.y;
       const dist = Math.hypot(dx, dy) || 1;
-      const launchSpd = 1240 + (lvl - 1) * 210;
+      const launchSpd = 940 + (lvl - 1) * 160;
       this.chain.detached = true;
       this.chain.reelingIn = false;
       this.chain.detachTimer = 1.5;
