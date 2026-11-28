@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>КонкАрена: Гладиаторский блиц</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,700;0,800;0,900;1,800;1,900&family=Rubik:wght@500;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- ==================== GAME CANVAS LAYER ==================== -->
+    <div id="canvas-stage">
+      <canvas id="game-canvas" width="1600" height="900"></canvas>
+    </div>
+
+    <!-- ==================== LANDING / MAIN MENU ==================== -->
+    <section id="screen-menu" class="screen active">
+      <div class="menu-bg">
+        <img src="assets/ui/menu_keyart.jpg" alt="КонкАрена" class="menu-bg-img" />
+        <div class="menu-bg-vignette"></div>
+        <div class="menu-sparks" id="menu-sparks"></div>
+      </div>
+
+      <header class="menu-topbar">
+        <div class="top-badge">
+          <span class="dot-live"></span>
+          <span>СЕЗОН 1 · ГЛАДИАТОРСКИЙ БЛИЦ</span>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn-pill btn-blue" id="btn-howto" type="button">
+            <span>⚔</span> БИЛДЫ И ПРАВИЛА
+          </button>
+          <button class="btn-pill btn-purple" id="btn-online-info" type="button">
+            <span>🌐</span> ДРУЗЬЯ (3–5)
+          </button>
+          <button class="btn-pill btn-dark" id="btn-settings-menu" type="button">
+            <span>⚙</span> НАСТРОЙКИ
+          </button>
+          <button class="btn-icon-round" id="btn-mute-menu" type="button" title="Звук">🔊</button>
+        </div>
+      </header>
+
+      <main class="menu-hero">
+        <div class="logo-wrap">
+          <img src="assets/ui/logo_konkarena.png" alt="КонкАрена" class="game-logo" />
+          <div class="logo-subtitle">ГЛАДИАТОРСКИЙ БЛИЦ</div>
+        </div>
+
+        <div class="lobby-grid">
+          <!-- Left Card: Map Selection (BOTH MAPS!) -->
+          <div class="lobby-panel tilt-left">
+            <div class="panel-header">
+              <span class="panel-tag tag-yellow">ВЫБОР АРЕНЫ</span>
+            </div>
+            <div class="map-selector" id="map-selector">
+              <button class="map-card selected" data-map="coliseum" type="button">
+                <img src="assets/arenas/arena_coliseum.jpg" alt="Солнечный Колизей" />
+                <div class="map-card-label">
+                  <strong>Солнечный Колизей</strong>
+                  <small>Яркий песок · Дневной свет</small>
+                </div>
+                <span class="check-badge">✓</span>
+              </button>
+              <button class="map-card" data-map="torchpit" type="button">
+                <img src="assets/arenas/arena_torchpit.jpg" alt="Факельная Яма" />
+                <div class="map-card-label">
+                  <strong>Факельная Яма</strong>
+                  <small>Огни жаровен · Контраст</small>
+                </div>
+                <span class="check-badge">✓</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Center: Play CTA + Match Setup -->
+          <div class="lobby-center">
+            <div class="player-name-row">
+              <label for="input-player-name">ИМЯ БОЙЦА</label>
+              <input id="input-player-name" type="text" maxlength="14" value="Гладиатор" placeholder="Введи имя..." />
+            </div>
+
+            <div class="match-options-strip">
+              <div class="opt-group">
+                <span>БОТЫ</span>
+                <div class="seg-control" id="seg-bots">
+                  <button type="button" data-val="2">2</button>
+                  <button type="button" data-val="3" class="active">3</button>
+                  <button type="button" data-val="4">4</button>
+                </div>
+              </div>
+              <div class="opt-group">
+                <span>РАУНДЫ</span>
+                <div class="seg-control" id="seg-rounds">
+                  <button type="button" data-val="3">3</button>
+                  <button type="button" data-val="4" class="active">4</button>
+                  <button type="button" data-val="5">5</button>
+                </div>
+              </div>
+              <div class="opt-group">
+                <span>СЛОЖНОСТЬ</span>
+                <div class="seg-control" id="seg-diff">
+                  <button type="button" data-val="easy">ЛЕГКО</button>
+                  <button type="button" data-val="normal" class="active">НОРМ</button>
+                  <button type="button" data-val="hard">ПРО</button>
+                </div>
+              </div>
+            </div>
+
+            <button class="btn-play-mega" id="btn-play" type="button">
+              <span class="btn-play-shine"></span>
+              <span class="btn-play-text">ИГРАТЬ</span>
+              <span class="btn-play-sub">БЫСТРЫЙ БЛИЦ НА АРЕНЕ</span>
+            </button>
+
+            <div class="controls-hint-bar">
+              <span><b>МЫШЬ</b> — бег и раскрутка шара</span>
+              <span><b>ЛКМ</b> — рывок / навык</span>
+              <span><b>ПКМ</b> — активный навык</span>
+            </div>
+          </div>
+
+          <!-- Right Card: Gladiator Skin Selector -->
+          <div class="lobby-panel tilt-right">
+            <div class="panel-header">
+              <span class="panel-tag tag-blue">ВЫБОР ГЛАДИАТОРА</span>
+            </div>
+            <div class="skin-selector" id="skin-selector">
+              <button class="skin-card selected" data-skin="anvil" type="button">
+                <img src="assets/characters/portrait_anvil.jpg" alt="Центурион" />
+                <div class="skin-info">
+                  <strong>ЦЕНТУРИОН</strong>
+                  <small>Стиль «Наковальня»</small>
+                </div>
+              </button>
+              <button class="skin-card" data-skin="whip" type="button">
+                <img src="assets/characters/portrait_whip.jpg" alt="Дуэлянт" />
+                <div class="skin-info">
+                  <strong>ДУЭЛЯНТ</strong>
+                  <small>Стиль «Хлыст»</small>
+                </div>
+              </button>
+              <button class="skin-card" data-skin="spinner" type="button">
+                <img src="assets/characters/portrait_spinner.jpg" alt="Вихрь" />
+                <div class="skin-info">
+                  <strong>ВИХРЬ</strong>
+                  <small>Стиль «Юла»</small>
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
+      </main>
+    </section>
+
+    <!-- ==================== IN-BATTLE HUD ==================== -->
+    <section id="screen-hud" class="screen hud-layer">
+      <div class="hud-top">
+        <div class="hud-fighters-bar" id="hud-fighters-bar"></div>
+
+        <div class="hud-timer-box" id="hud-timer-box">
+          <div class="hud-round-label" id="hud-round-label">РАУНД 1 / 4</div>
+          <div class="hud-timer-val" id="hud-timer-val">50</div>
+          <div class="hud-overtime-badge" id="hud-overtime-badge">СУЖЕНИЕ СТЕН!</div>
+        </div>
+
+        <div class="hud-top-controls">
+          <button class="btn-hud-mini" id="btn-hud-mute" type="button" title="Звук">🔊</button>
+          <button class="btn-hud-mini" id="btn-hud-pause" type="button" title="Пауза (Esc)">⏸</button>
+        </div>
+      </div>
+
+      <!-- Center announcements / killfeed -->
+      <div class="hud-announcement" id="hud-announcement"></div>
+      <div class="hud-killfeed" id="hud-killfeed"></div>
+
+      <!-- Ghost mode notice -->
+      <div class="ghost-banner hidden" id="ghost-banner">
+        <span class="ghost-icon">👻</span>
+        <div>
+          <strong>ВЫ ПРИЗРАК!</strong>
+          <span>ЛКМ — пустить воздушную волну и сбить чужой шар (КД 5 сек)</span>
+        </div>
+      </div>
+
+      <!-- Bottom Player Status & 3 Skill Slots -->
+      <div class="hud-bottom">
+        <div class="hud-player-card">
+          <div class="hud-hp-header">
+            <span id="hud-player-name">ГЛАДИАТОР</span>
+            <span class="hud-build-pill hidden" id="hud-build-pill">БИЛД</span>
+            <span id="hud-hp-text">100 / 100</span>
+          </div>
+          <div class="hud-hp-track">
+            <div class="hud-hp-trail" id="hud-hp-trail"></div>
+            <div class="hud-hp-fill" id="hud-hp-fill"></div>
+          </div>
+          <div class="hud-heat-row">
+            <span class="heat-label">СКОРОСТЬ ШАРА</span>
+            <div class="hud-heat-track">
+              <div class="hud-heat-fill" id="hud-heat-fill"></div>
+            </div>
+            <span class="heat-dmg" id="hud-heat-dmg">0 УРОН</span>
+          </div>
+        </div>
+
+        <div class="hud-skills-bar" id="hud-skills-bar">
+          <!-- Slot 0: Passive -->
+          <div class="skill-slot slot-passive" id="slot-passive">
+            <div class="slot-key">ПАССИВ</div>
+            <div class="slot-icon-wrap">
+              <img id="slot-passive-img" src="assets/icons/passive_heavy.svg" alt="" />
+              <div class="slot-locked" id="slot-passive-lock">🔒</div>
+            </div>
+            <div class="slot-name" id="slot-passive-name">—</div>
+            <div class="slot-lvl" id="slot-passive-lvl"></div>
+          </div>
+
+          <!-- Slot 1: LMB -->
+          <div class="skill-slot slot-lmb" id="slot-lmb">
+            <div class="slot-key">ЛКМ</div>
+            <div class="slot-icon-wrap">
+              <img id="slot-lmb-img" src="assets/icons/base_dash.svg" alt="" />
+              <div class="slot-cd-overlay" id="slot-lmb-cd"></div>
+              <div class="slot-cd-text" id="slot-lmb-cd-text"></div>
+            </div>
+            <div class="slot-name" id="slot-lmb-name">Рывок</div>
+            <div class="slot-lvl" id="slot-lmb-lvl"></div>
+          </div>
+
+          <!-- Slot 2: RMB -->
+          <div class="skill-slot slot-rmb" id="slot-rmb">
+            <div class="slot-key">ПКМ</div>
+            <div class="slot-icon-wrap">
+              <img id="slot-rmb-img" src="assets/icons/rmb_parry.svg" alt="" />
+              <div class="slot-cd-overlay" id="slot-rmb-cd"></div>
+              <div class="slot-cd-text" id="slot-rmb-cd-text"></div>
+              <div class="slot-locked" id="slot-rmb-lock">2 РАУНД</div>
+            </div>
+            <div class="slot-name" id="slot-rmb-name">Закрыто</div>
+            <div class="slot-lvl" id="slot-rmb-lvl"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SKILL DRAFT SCREEN ==================== -->
+    <section id="screen-draft" class="screen overlay-screen">
+      <div class="draft-container">
+        <div class="draft-header">
+          <div class="draft-badges">
+            <span class="draft-stage-badge" id="draft-stage-badge">ПЕРЕД МАТЧЕМ · ПАССИВКА ШАРА</span>
+            <span class="draft-comeback-badge hidden" id="draft-comeback-badge">🔥 КАМБЭК · 4 ВАРИАНТА НА ВЫБОР!</span>
+          </div>
+          <h2 class="draft-title" id="draft-title">ВЫБЕРИ НАВЫК</h2>
+          <p class="draft-subtitle" id="draft-subtitle">Собери свой билд: Наковальня, Хлыст или Юла</p>
+        </div>
+
+        <div class="draft-standings" id="draft-standings"></div>
+        <div class="draft-cards" id="draft-cards"></div>
+
+        <div class="draft-footer">
+          <div class="draft-timer-bar">
+            <div class="draft-timer-fill" id="draft-timer-fill"></div>
+          </div>
+          <span id="draft-timer-label">Автовыбор через 15 сек</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VICTORY / MATCH RESULTS SCREEN ==================== -->
+    <section id="screen-victory" class="screen overlay-screen">
+      <div class="victory-container">
+        <div class="victory-crown">👑</div>
+        <h1 class="victory-title" id="victory-title">ПОБЕДИТЕЛЬ АРЕНЫ!</h1>
+        <div class="victory-winner-banner" id="victory-winner-banner"></div>
+
+        <div class="victory-table-wrap">
+          <table class="victory-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>ГЛАДИАТОР</th>
+                <th>БИЛД</th>
+                <th>ОЧКИ</th>
+                <th>НОКАУТЫ</th>
+                <th>УРОН</th>
+                <th>МАКС. УДАР</th>
+              </tr>
+            </thead>
+            <tbody id="victory-tbody"></tbody>
+          </table>
+        </div>
+
+        <div class="victory-actions">
+          <button class="btn-mega-action btn-yellow" id="btn-rematch" type="button">⚔ ИГРАТЬ СНОВА</button>
+          <button class="btn-mega-action btn-blue" id="btn-to-menu" type="button">🏠 В ГЛАВНОЕ МЕНЮ</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PAUSE MODAL ==================== -->
+    <div id="modal-pause" class="modal hidden">
+      <div class="modal-card modal-sm">
+        <h2 class="modal-title">ПАУЗА</h2>
+        <div class="modal-stack">
+          <button class="btn-mega-action btn-yellow" id="btn-resume" type="button">▶ ПРОДОЛЖИТЬ</button>
+          <button class="btn-mega-action btn-blue" id="btn-settings-pause" type="button">⚙ НАСТРОЙКИ</button>
+          <button class="btn-mega-action btn-red" id="btn-quit-match" type="button">✖ ВЫЙТИ В МЕНЮ</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== SETTINGS MODAL ==================== -->
+    <div id="modal-settings" class="modal hidden">
+      <div class="modal-card">
+        <div class="modal-header-row">
+          <h2 class="modal-title">⚙ НАСТРОЙКИ</h2>
+          <button class="btn-close-x" id="btn-close-settings" type="button">✕</button>
+        </div>
+
+        <div class="settings-list">
+          <div class="setting-row">
+            <label for="set-master-vol">Общая громкость <b id="val-master-vol">80%</b></label>
+            <input id="set-master-vol" type="range" min="0" max="100" value="80" />
+          </div>
+          <div class="setting-row">
+            <label for="set-sfx-vol">Звуки боя и цепи <b id="val-sfx-vol">90%</b></label>
+            <input id="set-sfx-vol" type="range" min="0" max="100" value="90" />
+          </div>
+          <div class="setting-row">
+            <label for="set-music-vol">Фоновая музыка <b id="val-music-vol">55%</b></label>
+            <input id="set-music-vol" type="range" min="0" max="100" value="55" />
+          </div>
+
+          <hr class="modal-divider" />
+
+          <div class="setting-toggle">
+            <div>
+              <strong>Поменять местами ЛКМ и ПКМ</strong>
+              <small>Удобно для альтернативного управления навыками</small>
+            </div>
+            <label class="switch"><input type="checkbox" id="set-swap-mouse" /><span></span></label>
+          </div>
+          <div class="setting-toggle">
+            <div>
+              <strong>Тряска экрана и хит-стоп</strong>
+              <small>Максимальный сок при мощных ударах</small>
+            </div>
+            <label class="switch"><input type="checkbox" id="set-shake" checked /><span></span></label>
+          </div>
+          <div class="setting-toggle">
+            <div>
+              <strong>Цифры урона и подсказки</strong>
+              <small>Всплывающие значения урона, стен и парирований</small>
+            </div>
+            <label class="switch"><input type="checkbox" id="set-dmg-nums" checked /><span></span></label>
+          </div>
+          <div class="setting-toggle">
+            <div>
+              <strong>Дуга прицеливания</strong>
+              <small>Мягкий курсор и направление рывка / выстрела</small>
+            </div>
+            <label class="switch"><input type="checkbox" id="set-aim-guide" checked /><span></span></label>
+          </div>
+        </div>
+
+        <div class="modal-footer-row">
+          <button class="btn-mega-action btn-yellow" id="btn-save-settings" type="button">ГОТОВО</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== HOW TO PLAY & BUILDS MODAL ==================== -->
+    <div id="modal-howto" class="modal hidden">
+      <div class="modal-card modal-lg">
+        <div class="modal-header-row">
+          <h2 class="modal-title">⚔ МЕХАНИКА И БИЛДЫ</h2>
+          <button class="btn-close-x" id="btn-close-howto" type="button">✕</button>
+        </div>
+        <div class="howto-grid">
+          <div class="howto-box">
+            <h3>⛓ Физика шара на цепи</h3>
+            <ul>
+              <li>Персонаж бежит за курсором мыши, а шар тащится на реальной физике звеньев.</li>
+              <li><b>Раскручивай шар</b> круговыми движениями или делай резкий разворот для хлёсткого удара!</li>
+              <li><b>Урон = только скорость шара:</b> слабое касание просто толкает (0 урона), сильный размах бьёт на <b>25–45 урона</b>.</li>
+              <li><b>Белый → оранжевый:</b> чем быстрее шар, тем ярче он раскаляется!</li>
+              <li><b>Шар о шар</b> — звонкий рикошет с искрами без урона. <b>Враг о стену</b> — +10 бонусного урона.</li>
+              <li><b>Призрак:</b> выбывший летает по арене и раз в 5 сек по ЛКМ пускает воздушную волну, сбивающую чужие шары!</li>
+            </ul>
+          </div>
+          <div class="howto-box">
+            <h3>🏆 3 легендарных билда</h3>
+            <div class="build-item build-anvil">
+              <strong>🛡 «НАКОВАЛЬНЯ» (Защита и мощь)</strong>
+              <p>Тяжёлый шар + Вкопаться (ЛКМ) + Парирование (ПКМ). Непоколебимая мощь и оглушение в дуэли шаров.</p>
+            </div>
+            <div class="build-item build-whip">
+              <strong>⚡ «ХЛЫСТ» (Агрессия и дальность)</strong>
+              <p>Длинная цепь + Щелчок (ЛКМ) + Выстрел ядром (ПКМ). Смертельные дальние удары на безумной скорости.</p>
+            </div>
+            <div class="build-item build-spinner">
+              <strong>🌀 «ЮЛА» (Мобильность и вихрь)</strong>
+              <p>Лёгкий шар + Рывок-уклонение (ЛКМ) + Турбо-крутка (ПКМ). Бешеная скорость и вихрь раскалённой стали.</p>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer-row">
+          <button class="btn-mega-action btn-yellow" id="btn-close-howto-ok" type="button">ПОНЯТНО, В БОЙ!</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== ONLINE MULTIPLAYER READY MODAL ==================== -->
+    <div id="modal-online" class="modal hidden">
+      <div class="modal-card">
+        <div class="modal-header-row">
+          <h2 class="modal-title">🌐 ОНЛАЙН С ДРУЗЬЯМИ (3–5)</h2>
+          <button class="btn-close-x" id="btn-close-online" type="button">✕</button>
+        </div>
+        <p class="online-desc">
+          Игровой движок <b>КонкАрена</b> построен на разделении команд ввода и детерминированной симуляции (<code>js/net/transport.js</code>) — готов к подключению WebSocket-комнаты для 3–5 игроков.
+        </p>
+        <div class="online-room-box">
+          <label for="input-ws-url">Адрес WebSocket-сервера (опционально)</label>
+          <input id="input-ws-url" type="text" placeholder="wss://your-konkarena-server.example/ws" />
+          <div class="online-status" id="online-status">Режим: Локальная арена (1 игрок + 2–4 умных бота)</div>
+        </div>
+        <div class="modal-footer-row">
+          <button class="btn-mega-action btn-blue" id="btn-test-room" type="button">СОЗДАТЬ КОД КОМНАТЫ</button>
+          <button class="btn-mega-action btn-yellow" id="btn-close-online-ok" type="button">ЗАКРЫТЬ</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts (works seamlessly via both file:// and HTTP servers!) -->
+  <script defer src="js/config.js"></script>
+  <script defer src="js/engine/audio.js"></script>
+  <script defer src="js/engine/input.js"></script>
+  <script defer src="js/engine/particles.js"></script>
+  <script defer src="js/game/skills.js"></script>
+  <script defer src="js/game/arena.js"></script>
+  <script defer src="js/engine/physics.js"></script>
+  <script defer src="js/game/gladiator.js"></script>
+  <script defer src="js/game/botAI.js"></script>
+  <script defer src="js/net/transport.js"></script>
+  <script defer src="js/engine/renderer.js"></script>
+  <script defer src="js/game/match.js"></script>
+  <script defer src="js/ui/uiManager.js"></script>
+  <script defer src="js/main.js"></script>
+</body>
+</html>
