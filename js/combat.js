@@ -7,12 +7,28 @@ RB.Combat = (() => {
   function hypot(dx, dy) { return Math.sqrt(dx * dx + dy * dy); }
   function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 
+  function angleDiff(a, b) {
+    let d = b - a;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return d;
+  }
+
+  function pointToSegInfo(px, py, ax, ay, bx, by) {
+    const abx = bx - ax, aby = by - ay;
+    const lenSq = abx * abx + aby * aby;
+    if (lenSq < 1e-6) return { dist: hypot(px - ax, py - ay), t: 0 };
+    const t = clamp(((px - ax) * abx + (py - ay) * aby) / lenSq, 0, 1);
+    const cx = ax + abx * t, cy = ay + aby * t;
+    return { dist: hypot(px - cx, py - cy), t };
+  }
+
   function createMatch(opts) {
     return {
       targetWins: opts.targetWins || 3,
       ghostsEnabled: opts.ghostsEnabled !== false,
       round: 1,
-      phase: 'countdown', // 'countdown' | 'fight' | 'round_end' | 'draft' | 'match_over'
+      phase: 'countdown',
       phaseTimer: C.COUNTDOWN_TIME,
       roundTime: 0,
       time: 0,
@@ -25,34 +41,34 @@ RB.Combat = (() => {
       projectiles: [],
       gravBombs: [],
       mines: [],
-      effects: [], // short-lived visual rings/beams synced to renderer
+      effects: [],
       events: []
     };
   }
 
   function createPlayer(match, opts) {
+    const wid = C.WEAPONS[opts.weaponId] ? opts.weaponId : 'sword';
     const p = {
       id: opts.id,
       name: opts.name || 'Боец',
       colorIdx: opts.colorIdx % C.COLORS.length,
+      weaponId: wid,
       isBot: !!opts.isBot,
       wins: 0,
       totalKills: 0,
 
-      // Build (persists across rounds in a match!)
-      rmbSkill: 'wave',
+      // Build (persists across rounds)
       eSkill: null,
       passives: {
-        multishot: 0,
-        ricochet: 0,
-        growing: 0,
-        dashMine: 0,
-        vamp: 0,
-        extraDash: 0,
-        armor: 0,
+        reach: 0,
+        slashWave: 0,
+        crusher: 0,
         haste: 0,
-        explosive: 0,
-        waveAmp: 0
+        berserk: 0,
+        vamp: 0,
+        dashMine: 0,
+        extraDash: 0,
+        armor: 0
       },
       draftChoices: [],
       draftPicked: false,
@@ -77,6 +93,9 @@ RB.Combat = (() => {
       dashCharges: 1,
       dashRecharge: 0,
       ghostGustCd: 0,
+
+      swingParity: 1,
+      attack: null,
 
       lastAttackerId: null,
       lastAttackerTime: 0,
@@ -103,7 +122,7 @@ RB.Combat = (() => {
     match.phaseTimer = C.COUNTDOWN_TIME;
 
     const n = Math.max(1, match.players.length);
-    const spawnR = 540;
+    const spawnR = 520;
     const baseAngle = Math.random() * Math.PI * 2;
 
     match.players.forEach((p, idx) => {
@@ -128,6 +147,7 @@ RB.Combat = (() => {
       p.dashCharges = 1 + p.passives.extraDash;
       p.dashRecharge = 0;
       p.ghostGustCd = 0;
+      p.attack = null;
       p.lastAttackerId = null;
       p.lastAttackerTime = 0;
       p.trail = [];
@@ -151,7 +171,6 @@ RB.Combat = (() => {
     for (const p of match.players) {
       p.wins = 0;
       p.totalKills = 0;
-      p.rmbSkill = 'wave';
       p.eSkill = null;
       for (const k in p.passives) p.passives[k] = 0;
     }
@@ -166,17 +185,15 @@ RB.Combat = (() => {
   }
 
   function cdMult(p) {
-    return Math.pow(0.76, p.passives.haste);
+    return Math.pow(0.78, p.passives.haste || 0);
   }
 
   function generateDraftForPlayer(match, p) {
     const isComeback = match.lastRoundWinnerId && p.id !== match.lastRoundWinnerId;
     p.hasComeback = !!isComeback;
 
-    // Filter out active skills the player already owns
-    const ownedSkills = new Set([p.rmbSkill, p.eSkill].filter(Boolean));
     const pool = C.CARDS.filter(card => {
-      if (card.kind === 'skill' && ownedSkills.has(card.skillId)) return false;
+      if (card.kind === 'skill' && p.eSkill === card.skillId) return false;
       return true;
     });
 
@@ -212,12 +229,7 @@ RB.Combat = (() => {
     if (!card) return false;
 
     if (card.kind === 'skill') {
-      if (!p.eSkill) {
-        p.eSkill = card.skillId;
-      } else {
-        // Rotate: move old E to RMB? No, keep RMB familiar and place new skill on E
-        p.eSkill = card.skillId;
-      }
+      p.eSkill = card.skillId;
     } else if (card.kind === 'passive') {
       p.passives[card.passiveKey] = (p.passives[card.passiveKey] || 0) + 1;
     }
@@ -227,27 +239,34 @@ RB.Combat = (() => {
     return true;
   }
 
-  function applyKnockback(match, victim, attacker, dirX, dirY, baseKB, instAdd) {
+  function applyKnockback(match, victim, attacker, dirX, dirY, baseKB, instAdd, isCrit) {
     if (!victim.alive || victim.invulnTimer > 0) return;
 
-    const armorMult = Math.pow(0.75, victim.passives.armor);
-    const atkAmp = attacker && attacker.overdriveTimer > 0 ? 1.45 : 1.0;
+    const armorMult = Math.pow(0.75, victim.passives.armor || 0);
+    let atkAmp = attacker && attacker.overdriveTimer > 0 ? 1.45 : 1.0;
+    if (attacker && attacker.passives.berserk > 0) {
+      atkAmp *= 1 + attacker.passives.berserk * 0.65 * Math.min(1, attacker.instability / 150);
+    }
 
     victim.instability = Math.min(250, victim.instability + instAdd * atkAmp);
     const instScale = 1 + victim.instability / 74;
     const finalKB = baseKB * instScale * armorMult * atkAmp;
 
-    victim.vx = victim.vx * 0.35 + dirX * finalKB;
-    victim.vy = victim.vy * 0.35 + dirY * finalKB;
-    victim.knockTimer = Math.max(victim.knockTimer, 0.42 + victim.instability / 340);
+    victim.vx = victim.vx * 0.3 + dirX * finalKB;
+    victim.vy = victim.vy * 0.3 + dirY * finalKB;
+    victim.knockTimer = Math.max(victim.knockTimer, 0.44 + victim.instability / 320);
+
+    // Heavy hits interrupt enemy windup!
+    if (finalKB > 520 && victim.attack && victim.attack.phase === 'windup') {
+      victim.attack = null;
+    }
 
     if (attacker && attacker.id !== victim.id) {
       victim.lastAttackerId = attacker.id;
       victim.lastAttackerTime = match.time;
 
-      // Vampirism passive cools attacker's instability!
       if (attacker.passives.vamp > 0) {
-        attacker.instability = Math.max(0, attacker.instability - 18 * attacker.passives.vamp);
+        attacker.instability = Math.max(0, attacker.instability - 20 * attacker.passives.vamp);
       }
     }
 
@@ -257,7 +276,8 @@ RB.Combat = (() => {
       attackerId: attacker ? attacker.id : null,
       x: victim.x,
       y: victim.y,
-      heavy: finalKB > 680,
+      heavy: finalKB > 650 || !!isCrit,
+      crit: !!isCrit,
       inst: Math.round(victim.instability)
     });
   }
@@ -265,6 +285,7 @@ RB.Combat = (() => {
   function eliminatePlayer(match, victim, cause) {
     if (!victim.alive) return;
     victim.alive = false;
+    victim.attack = null;
     victim.isGhost = match.ghostsEnabled;
     victim.vx *= 0.25;
     victim.vy *= 0.25;
@@ -311,83 +332,370 @@ RB.Combat = (() => {
     }
   }
 
-  function fireBolt(match, p) {
-    const count = 1 + p.passives.multishot * 2;
-    const spread = count > 1 ? 0.16 : 0;
-    const amp = 1 + p.passives.waveAmp * 0.2;
+  // ================= MELEE ATTACK START =================
+  function startWeaponAttack(match, p, mode) {
+    const w = C.WEAPONS[p.weaponId] || C.WEAPONS.sword;
+    const cm = cdMult(p);
+    const reachMult = 1 + (p.passives.reach || 0) * 0.22;
+    const crushMult = 1 + (p.passives.crusher || 0) * 0.30;
+    const bonusPillar = p.passives.crusher || 0;
 
-    for (let i = 0; i < count; i++) {
-      const offset = (i - (count - 1) * 0.5) * spread;
-      const ang = p.angle + offset;
-      const dx = Math.cos(ang);
-      const dy = Math.sin(ang);
-      match.projectiles.push({
-        id: 'pr_' + Math.random().toString(36).slice(2, 7),
-        kind: 'bolt',
-        ownerId: p.id,
-        color: C.COLORS[p.colorIdx].hex,
-        x: p.x + dx * (p.r + 12),
-        y: p.y + dy * (p.r + 12),
-        vx: dx * C.BOLT_SPEED,
-        vy: dy * C.BOLT_SPEED,
-        r: C.BOLT_RADIUS,
-        baseR: C.BOLT_RADIUS,
-        life: C.BOLT_LIFE,
-        age: 0,
-        inst: C.BOLT_INST * (count > 1 ? 0.78 : 1),
-        kb: C.BOLT_KB * amp * (count > 1 ? 0.82 : 1),
-        bouncesLeft: p.passives.ricochet * 2,
-        growing: p.passives.growing,
-        explosive: p.passives.explosive,
-        reflected: false,
-        padCd: 0
-      });
+    p.swingParity *= -1;
+
+    if (mode === 'lmb') {
+      const wind = w.windup * cm;
+      const act = w.active;
+      p.lmbCd = (w.cd + wind) * cm;
+      p.attack = {
+        mode: 'lmb',
+        weaponId: w.id,
+        shape: w.shape,
+        phase: 'windup',
+        timer: wind,
+        windupDur: wind,
+        activeDur: act,
+        dirAngle: p.angle,
+        swingDir: p.swingParity,
+        reach: w.reach * reachMult,
+        arc: (w.arc || 2.0) * (1 + (p.passives.reach || 0) * 0.08),
+        width: (w.width || 28) * reachMult,
+        slamRadius: (w.slamRadius || 80) * reachMult,
+        kb: w.kb * crushMult,
+        inst: w.inst,
+        tipMult: w.tipMult || 1,
+        lunge: w.lunge,
+        pillarDmg: w.pillarDmg + bonusPillar,
+        hitIds: new Set()
+      };
+    } else {
+      // Weapon-specific RMB Special!
+      p.rmbCd = w.specCd * cm;
+      if (w.id === 'sword') {
+        // ⚡ Sword Parry-Lunge Slash
+        const wind = 0.05 * cm;
+        p.invulnTimer = Math.max(p.invulnTimer, 0.24);
+        p.attack = {
+          mode: 'rmb',
+          weaponId: 'sword',
+          shape: 'arc',
+          phase: 'windup',
+          timer: wind,
+          windupDur: wind,
+          activeDur: 0.18,
+          dirAngle: p.angle,
+          swingDir: p.swingParity,
+          reach: 118 * reachMult,
+          arc: 2.6,
+          width: 30,
+          slamRadius: 0,
+          kb: 520 * crushMult,
+          inst: 26,
+          tipMult: 1,
+          lunge: 760,
+          pillarDmg: 2 + bonusPillar,
+          hitIds: new Set()
+        };
+      } else if (w.id === 'axe') {
+        // 🌀 Axe 360° Whirlwind
+        const wind = 0.12 * cm;
+        p.attack = {
+          mode: 'rmb',
+          weaponId: 'axe',
+          shape: 'spin',
+          phase: 'windup',
+          timer: wind,
+          windupDur: wind,
+          activeDur: 0.24,
+          dirAngle: p.angle,
+          swingDir: 1,
+          reach: 146 * reachMult,
+          arc: Math.PI * 2,
+          width: 30,
+          slamRadius: 0,
+          kb: 680 * crushMult,
+          inst: 32,
+          tipMult: 1,
+          lunge: 220,
+          pillarDmg: 3 + bonusPillar,
+          hitIds: new Set()
+        };
+      } else if (w.id === 'spear') {
+        // ☄️ Spear Piercing Charge
+        const wind = 0.08 * cm;
+        p.attack = {
+          mode: 'rmb',
+          weaponId: 'spear',
+          shape: 'thrust',
+          phase: 'windup',
+          timer: wind,
+          windupDur: wind,
+          activeDur: 0.22,
+          dirAngle: p.angle,
+          swingDir: 1,
+          reach: 185 * reachMult,
+          arc: 0,
+          width: 38 * reachMult,
+          slamRadius: 0,
+          kb: 660 * crushMult,
+          inst: 32,
+          tipMult: 1.35,
+          lunge: 800,
+          pillarDmg: 2 + bonusPillar,
+          hitIds: new Set()
+        };
+      } else {
+        // 💥 Warhammer Seismic Leap-Slam
+        const wind = 0.24 * cm;
+        const dx = Math.cos(p.angle), dy = Math.sin(p.angle);
+        p.vx = dx * 640;
+        p.vy = dy * 640;
+        p.knockTimer = 0;
+        p.attack = {
+          mode: 'rmb',
+          weaponId: 'hammer',
+          shape: 'slam',
+          phase: 'windup',
+          timer: wind,
+          windupDur: wind,
+          activeDur: 0.16,
+          dirAngle: p.angle,
+          swingDir: 1,
+          reach: 52 * reachMult,
+          arc: 0,
+          width: 0,
+          slamRadius: 132 * reachMult,
+          kb: 860 * crushMult,
+          inst: 44,
+          tipMult: 1,
+          lunge: 120,
+          pillarDmg: 3 + bonusPillar,
+          hitIds: new Set()
+        };
+      }
     }
-    p.lmbCd = C.BOLT_CD * cdMult(p);
-    match.events.push({ type: 'bolt_fire', playerId: p.id, x: p.x, y: p.y });
   }
 
-  function triggerActiveSkill(match, p, skillId, slotName) {
+  function emitSlashWave(match, p, atk) {
+    const dx = Math.cos(atk.dirAngle), dy = Math.sin(atk.dirAngle);
+    const lvl = p.passives.slashWave;
+    match.projectiles.push({
+      id: 'wv_' + Math.random().toString(36).slice(2, 7),
+      kind: 'wave',
+      ownerId: p.id,
+      color: C.COLORS[p.colorIdx].hex,
+      x: p.x + dx * (p.r + 18),
+      y: p.y + dy * (p.r + 18),
+      vx: dx * 820,
+      vy: dy * 820,
+      r: 22 + lvl * 5,
+      life: 0.42 + lvl * 0.12,
+      inst: 14 + lvl * 5,
+      kb: 320 + lvl * 85,
+      reflected: false,
+      padCd: 0
+    });
+  }
+
+  function updateMeleeAttack(match, p, dt) {
+    const atk = p.attack;
+    if (!atk) return;
+
+    atk.timer -= dt;
+
+    if (atk.phase === 'windup') {
+      // Allow subtle aim tracking during windup
+      const diff = angleDiff(atk.dirAngle, p.angle);
+      atk.dirAngle += clamp(diff, -5.5 * dt, 5.5 * dt);
+
+      if (atk.timer <= 0) {
+        atk.phase = 'active';
+        atk.timer = atk.activeDur;
+
+        // Forward athletic lunge!
+        const dx = Math.cos(atk.dirAngle), dy = Math.sin(atk.dirAngle);
+        p.vx += dx * atk.lunge;
+        p.vy += dy * atk.lunge;
+
+        const col = C.COLORS[p.colorIdx].hex;
+        if (atk.shape === 'slam') {
+          const sx = p.x + dx * atk.reach;
+          const sy = p.y + dy * atk.reach;
+          match.effects.push({ type: 'slam', x: sx, y: sy, r: atk.slamRadius, color: col, life: 0.34, maxLife: 0.34 });
+          match.events.push({ type: 'melee_slam', playerId: p.id, x: sx, y: sy, heavy: atk.mode === 'rmb' });
+        } else if (atk.shape === 'thrust') {
+          match.effects.push({
+            type: 'thrust',
+            ax: p.x + dx * 14, ay: p.y + dy * 14,
+            bx: p.x + dx * atk.reach, by: p.y + dy * atk.reach,
+            color: col, width: atk.width, life: 0.18, maxLife: 0.18
+          });
+          match.events.push({ type: 'melee_spear', playerId: p.id, x: p.x, y: p.y });
+        } else if (atk.shape === 'spin') {
+          match.effects.push({ type: 'ring', x: p.x, y: p.y, r: atk.reach, color: col, life: 0.28, maxLife: 0.28 });
+          match.events.push({ type: 'melee_axe', playerId: p.id, x: p.x, y: p.y });
+        } else {
+          match.effects.push({
+            type: 'slash',
+            x: p.x, y: p.y, r: atk.reach,
+            ang: atk.dirAngle, arc: atk.arc, dir: atk.swingDir,
+            color: col, life: 0.17, maxLife: 0.17
+          });
+          match.events.push({
+            type: atk.weaponId === 'axe' ? 'melee_axe' : 'melee_sword',
+            playerId: p.id, x: p.x, y: p.y
+          });
+        }
+
+        // Optional Slash Wave passive!
+        if (p.passives.slashWave > 0) {
+          emitSlashWave(match, p, atk);
+        }
+      }
+      return;
+    }
+
+    // ================= ACTIVE HITBOX RESOLUTION =================
+    const dx = Math.cos(atk.dirAngle);
+    const dy = Math.sin(atk.dirAngle);
+    const slamX = p.x + dx * atk.reach;
+    const slamY = p.y + dy * atk.reach;
+
+    // 1. Hit Enemy Players
+    for (const target of match.players) {
+      if (!target.alive || target.id === p.id) continue;
+      if (atk.hitIds.has(target.id)) continue;
+
+      let hit = false;
+      let isCrit = false;
+      let pushX = dx, pushY = dy;
+
+      if (atk.shape === 'arc') {
+        const tx = target.x - p.x, ty = target.y - p.y;
+        const d = hypot(tx, ty) || 1;
+        if (d <= atk.reach + target.r) {
+          const ang = Math.atan2(ty, tx);
+          if (Math.abs(angleDiff(atk.dirAngle, ang)) <= atk.arc * 0.5 + 0.14) {
+            hit = true;
+            pushX = tx / d;
+            pushY = ty / d;
+          }
+        }
+      } else if (atk.shape === 'spin') {
+        const tx = target.x - p.x, ty = target.y - p.y;
+        const d = hypot(tx, ty) || 1;
+        if (d <= atk.reach + target.r) {
+          hit = true;
+          pushX = tx / d;
+          pushY = ty / d;
+        }
+      } else if (atk.shape === 'thrust') {
+        const info = pointToSegInfo(target.x, target.y, p.x, p.y, p.x + dx * atk.reach, p.y + dy * atk.reach);
+        if (info.dist <= atk.width * 0.5 + target.r) {
+          hit = true;
+          if (info.t >= 0.54 && atk.tipMult > 1) isCrit = true; // 🎯 SPEAR TIP SWEET SPOT!
+          pushX = dx;
+          pushY = dy;
+        }
+      } else if (atk.shape === 'slam') {
+        const tx = target.x - slamX, ty = target.y - slamY;
+        const d = hypot(tx, ty) || 1;
+        if (d <= atk.slamRadius + target.r) {
+          hit = true;
+          // Push mostly away from slam center + forward
+          const fx = tx / d * 0.65 + dx * 0.35;
+          const fy = ty / d * 0.65 + dy * 0.35;
+          const fl = hypot(fx, fy) || 1;
+          pushX = fx / fl;
+          pushY = fy / fl;
+        }
+      }
+
+      if (hit) {
+        atk.hitIds.add(target.id);
+
+        // 🪞 MIRROR BLOCK COUNTER!
+        if (target.mirrorTimer > 0) {
+          const bx = p.x - target.x, by = p.y - target.y;
+          const bd = hypot(bx, by) || 1;
+          applyKnockback(match, p, target, bx / bd, by / bd, atk.kb * 1.75, atk.inst * 1.4, true);
+          p.attack = null;
+          match.events.push({ type: 'reflect', playerId: target.id, x: target.x, y: target.y });
+          return;
+        }
+
+        // ⚔️ WEAPON CLASH! Both swinging toward each other simultaneously!
+        if (target.attack && target.attack.phase === 'active' && !target.attack.hitIds.has(p.id)) {
+          const angTargetToMe = Math.atan2(p.y - target.y, p.x - target.x);
+          const facingEachOther = target.attack.shape === 'spin' || Math.abs(angleDiff(target.attack.dirAngle, angTargetToMe)) < 1.55;
+          if (facingEachOther) {
+            target.attack.hitIds.add(p.id);
+            const cx = target.x - p.x, cy = target.y - p.y;
+            const cd = hypot(cx, cy) || 1;
+            p.vx = -(cx / cd) * 440;
+            p.vy = -(cy / cd) * 440;
+            target.vx = (cx / cd) * 440;
+            target.vy = (cy / cd) * 440;
+            match.events.push({ type: 'clash', x: (p.x + target.x) * 0.5, y: (p.y + target.y) * 0.5 });
+            continue;
+          }
+        }
+
+        const mult = isCrit ? atk.tipMult : 1;
+        applyKnockback(match, target, p, pushX, pushY, atk.kb * mult, atk.inst * mult, isCrit);
+      }
+    }
+
+    // 2. Hit Destructible Pillars
+    for (const pil of match.arena.pillars) {
+      if (!pil.alive || atk.hitIds.has(pil.id)) continue;
+      let hitP = false;
+      if (atk.shape === 'slam') {
+        hitP = hypot(pil.x - slamX, pil.y - slamY) <= atk.slamRadius + pil.r;
+      } else if (atk.shape === 'thrust') {
+        const info = pointToSegInfo(pil.x, pil.y, p.x, p.y, p.x + dx * atk.reach, p.y + dy * atk.reach);
+        hitP = info.dist <= atk.width * 0.5 + pil.r;
+      } else {
+        const px = pil.x - p.x, py = pil.y - p.y;
+        const d = hypot(px, py);
+        if (d <= atk.reach + pil.r) {
+          hitP = atk.shape === 'spin' || Math.abs(angleDiff(atk.dirAngle, Math.atan2(py, px))) <= atk.arc * 0.5 + 0.2;
+        }
+      }
+      if (hitP) {
+        atk.hitIds.add(pil.id);
+        damagePillar(match, pil, atk.pillarDmg, pil.x, pil.y);
+      }
+    }
+
+    // 3. Deflect / Slice Hostile Projectiles with Melee Swing!
+    for (const pr of match.projectiles) {
+      if (pr.ownerId === p.id) continue;
+      const d = hypot(pr.x - p.x, pr.y - p.y);
+      if (d <= atk.reach + pr.r) {
+        const sp = hypot(pr.vx, pr.vy) * 1.45;
+        pr.vx = dx * sp;
+        pr.vy = dy * sp;
+        pr.ownerId = p.id;
+        pr.color = '#fde047';
+        pr.reflected = true;
+        pr.life = 0.9;
+        match.events.push({ type: 'clash', x: pr.x, y: pr.y });
+      }
+    }
+
+    if (atk.timer <= 0) {
+      p.attack = null;
+    }
+  }
+
+  function triggerESkill(match, p, skillId) {
     const spec = C.SKILLS[skillId];
     if (!spec) return;
-    const cd = spec.cd * cdMult(p);
-    if (slotName === 'rmb') p.rmbCd = cd;
-    else p.eCd = cd;
-
+    p.eCd = spec.cd * cdMult(p);
     const dirX = Math.cos(p.angle);
     const dirY = Math.sin(p.angle);
 
-    if (skillId === 'wave') {
-      const radius = 195 * (1 + p.passives.waveAmp * 0.4);
-      const kb = 560 * (1 + p.passives.waveAmp * 0.4);
-      match.effects.push({ type: 'ring', x: p.x, y: p.y, r: radius, color: C.COLORS[p.colorIdx].hex, life: 0.28, maxLife: 0.28 });
-      match.events.push({ type: 'skill_wave', playerId: p.id, x: p.x, y: p.y });
-
-      // Push nearby players
-      for (const o of match.players) {
-        if (!o.alive || o.id === p.id) continue;
-        const dx = o.x - p.x;
-        const dy = o.y - p.y;
-        const d = hypot(dx, dy) || 1;
-        if (d <= radius + o.r) {
-          applyKnockback(match, o, p, dx / d, dy / d, kb, 16);
-        }
-      }
-      // Deflect nearby hostile projectiles away
-      for (const pr of match.projectiles) {
-        if (pr.ownerId === p.id) continue;
-        const dx = pr.x - p.x;
-        const dy = pr.y - p.y;
-        const d = hypot(dx, dy) || 1;
-        if (d <= radius) {
-          const sp = hypot(pr.vx, pr.vy);
-          pr.vx = (dx / d) * sp * 1.25;
-          pr.vy = (dy / d) * sp * 1.25;
-          pr.ownerId = p.id;
-          pr.color = '#fde047';
-        }
-      }
-    } else if (skillId === 'mirror') {
+    if (skillId === 'mirror') {
       p.mirrorTimer = spec.duration;
       match.events.push({ type: 'skill_mirror', playerId: p.id, x: p.x, y: p.y });
     } else if (skillId === 'swap') {
@@ -398,17 +706,12 @@ RB.Combat = (() => {
         color: '#e879f9',
         x: p.x + dirX * (p.r + 12),
         y: p.y + dirY * (p.r + 12),
-        vx: dirX * 1360,
-        vy: dirY * 1360,
-        r: 13,
-        baseR: 13,
+        vx: dirX * 1380,
+        vy: dirY * 1380,
+        r: 14,
         life: 0.72,
-        age: 0,
         inst: 12,
         kb: 0,
-        bouncesLeft: 0,
-        growing: 0,
-        explosive: 0,
         reflected: false,
         padCd: 0
       });
@@ -421,17 +724,12 @@ RB.Combat = (() => {
         color: '#38bdf8',
         x: p.x + dirX * (p.r + 12),
         y: p.y + dirY * (p.r + 12),
-        vx: dirX * 1280,
-        vy: dirY * 1280,
-        r: 14,
-        baseR: 14,
+        vx: dirX * 1320,
+        vy: dirY * 1320,
+        r: 15,
         life: 0.65,
-        age: 0,
         inst: 18,
-        kb: 640,
-        bouncesLeft: 0,
-        growing: 0,
-        explosive: 0,
+        kb: 680,
         reflected: false,
         padCd: 0
       });
@@ -445,40 +743,23 @@ RB.Combat = (() => {
         y: p.y + dirY * (p.r + 14),
         vx: dirX * 640,
         vy: dirY * 640,
-        timer: 1.15,
-        maxTimer: 1.15,
-        pullRadius: 270 * (1 + p.passives.waveAmp * 0.25)
+        timer: 1.1,
+        maxTimer: 1.1,
+        pullRadius: 275
       });
       match.events.push({ type: 'skill_grav', playerId: p.id, x: p.x, y: p.y });
     } else if (skillId === 'blink') {
-      const ax = p.input.aimX - p.x;
-      const ay = p.input.aimY - p.y;
+      const ax = p.input.aimX - p.x, ay = p.input.aimY - p.y;
       const d = Math.min(340, hypot(ax, ay));
       const oldX = p.x, oldY = p.y;
       p.x += dirX * d;
       p.y += dirY * d;
-      // Preserve gentle forward velocity, clear bad lava momentum!
       p.vx = dirX * 260;
       p.vy = dirY * 260;
       p.knockTimer = 0;
-      p.invulnTimer = 0.2;
+      p.invulnTimer = 0.22;
       match.effects.push({ type: 'beam', ax: oldX, ay: oldY, bx: p.x, by: p.y, color: '#fde047', life: 0.26, maxLife: 0.26 });
       match.events.push({ type: 'skill_blink', playerId: p.id, ox: oldX, oy: oldY, x: p.x, y: p.y });
-    }
-  }
-
-  function triggerExplosiveAoE(match, x, y, owner, level) {
-    const rad = 115 + level * 26;
-    match.effects.push({ type: 'ring', x, y, r: rad, color: '#fb923c', life: 0.25, maxLife: 0.25 });
-    match.events.push({ type: 'explosion', x, y, small: true });
-    for (const o of match.players) {
-      if (!o.alive || (owner && o.id === owner.id)) continue;
-      const dx = o.x - x;
-      const dy = o.y - y;
-      const d = hypot(dx, dy) || 1;
-      if (d <= rad + o.r) {
-        applyKnockback(match, o, owner, dx / d, dy / d, 360 + level * 95, 16 + level * 6);
-      }
     }
   }
 
@@ -486,13 +767,11 @@ RB.Combat = (() => {
     match.events.length = 0;
     match.time += dt;
 
-    // Decay short-lived effects
     for (let i = match.effects.length - 1; i >= 0; i--) {
       match.effects[i].life -= dt;
       if (match.effects[i].life <= 0) match.effects.splice(i, 1);
     }
 
-    // 1. Non-combat phases
     if (match.phase === 'countdown') {
       match.phaseTimer -= dt;
       if (match.phaseTimer <= 0) {
@@ -505,7 +784,6 @@ RB.Combat = (() => {
     if (match.phase === 'round_end') {
       match.phaseTimer -= dt;
       if (match.phaseTimer <= 0) {
-        // Check if match is over
         const champ = match.players.find(p => p.wins >= match.targetWins);
         if (champ) {
           match.phase = 'match_over';
@@ -513,7 +791,6 @@ RB.Combat = (() => {
           match.matchWinnerName = champ.name;
           match.events.push({ type: 'match_over', winnerId: champ.id, winnerName: champ.name });
         } else {
-          // Begin Roguelike Ability Draft!
           match.phase = 'draft';
           match.phaseTimer = C.DRAFT_TIME;
           for (const p of match.players) generateDraftForPlayer(match, p);
@@ -525,12 +802,9 @@ RB.Combat = (() => {
 
     if (match.phase === 'draft') {
       match.phaseTimer -= dt;
-      // Bots auto-pick quickly (within ~1.2s)
       for (const p of match.players) {
         if (p.isBot && !p.draftPicked && match.phaseTimer < C.DRAFT_TIME - 1.1) {
-          // Prefer epic/rare cards
-          let bestIdx = 0;
-          let bestRank = -1;
+          let bestIdx = 0, bestRank = -1;
           const rankMap = { common: 1, rare: 2, epic: 3 };
           p.draftChoices.forEach((c, idx) => {
             const sc = (rankMap[c.rarity] || 1) + Math.random() * 0.9;
@@ -539,10 +813,8 @@ RB.Combat = (() => {
           applyDraftChoice(match, p.id, bestIdx);
         }
       }
-
       const allPicked = match.players.every(p => p.draftPicked);
       if (allPicked || match.phaseTimer <= 0) {
-        // Auto-pick random card for anyone who timed out
         for (const p of match.players) {
           if (!p.draftPicked) applyDraftChoice(match, p.id, 0);
         }
@@ -554,18 +826,17 @@ RB.Combat = (() => {
 
     if (match.phase === 'match_over') return;
 
-    // ================= ACTIVE FIGHT PHASE =================
+    // ================= FIGHT PHASE =================
     match.roundTime += dt;
     Arena.updateArena(match.arena, match.roundTime, dt, match.events);
 
-    // 2. Update Players & Ghosts
     for (const p of match.players) {
       const inp = p.input;
       const adx = inp.aimX - p.x;
       const ady = inp.aimY - p.y;
       if (adx * adx + ady * ady > 4) p.angle = Math.atan2(ady, adx);
 
-      // Ghost mode controls!
+      // Ghost mode
       if (!p.alive) {
         if (p.isGhost) {
           if (p.ghostGustCd > 0) p.ghostGustCd = Math.max(0, p.ghostGustCd - dt);
@@ -591,14 +862,6 @@ RB.Combat = (() => {
                 o.vy += (dy / d) * C.GHOST_GUST_FORCE;
               }
             }
-            for (const pr of match.projectiles) {
-              const dx = pr.x - p.x, dy = pr.y - p.y;
-              const d = hypot(dx, dy) || 1;
-              if (d <= C.GHOST_GUST_RADIUS) {
-                pr.vx += (dx / d) * 260;
-                pr.vy += (dy / d) * 260;
-              }
-            }
           }
           p._prevLmb = !!inp.lmb;
           p._prevDash = !!inp.dash;
@@ -606,7 +869,6 @@ RB.Combat = (() => {
         continue;
       }
 
-      // Tick cooldowns & buffs
       if (p.lmbCd > 0) p.lmbCd = Math.max(0, p.lmbCd - dt);
       if (p.rmbCd > 0) p.rmbCd = Math.max(0, p.rmbCd - dt);
       if (p.eCd > 0) p.eCd = Math.max(0, p.eCd - dt);
@@ -616,32 +878,38 @@ RB.Combat = (() => {
       if (p.overdriveTimer > 0) p.overdriveTimer = Math.max(0, p.overdriveTimer - dt);
       if (p.padCd > 0) p.padCd = Math.max(0, p.padCd - dt);
 
-      // Dash charge recharge
-      const maxDash = 1 + p.passives.extraDash;
-      const dashInterval = C.DASH_CD * Math.pow(0.8, p.passives.extraDash) * cdMult(p);
+      // Dash recharge
+      const maxDash = 1 + (p.passives.extraDash || 0);
+      const dashInt = C.DASH_CD * Math.pow(0.8, p.passives.extraDash || 0) * cdMult(p);
       if (p.dashCharges < maxDash) {
         p.dashRecharge += dt;
-        if (p.dashRecharge >= dashInterval) {
-          p.dashRecharge = 0;
-          p.dashCharges += 1;
-        }
+        if (p.dashRecharge >= dashInt) { p.dashRecharge = 0; p.dashCharges += 1; }
       } else {
         p.dashRecharge = 0;
       }
 
-      // Movement (Ice biome vs Stone floor!)
+      // Movement
       const onIce = Arena.isOnIce(match.arena, p.x, p.y);
-      const speedBoost = p.overdriveTimer > 0 ? 1.28 : 1.0;
+      let speedBoost = p.overdriveTimer > 0 ? 1.26 : 1.0;
+      if (p.passives.berserk > 0) {
+        speedBoost *= 1 + 0.22 * Math.min(1, p.instability / 150);
+      }
+      // Slight windup slowdown for heavy weapons
+      let attackSlow = 1.0;
+      if (p.attack && p.attack.phase === 'windup') {
+        attackSlow = p.weaponId === 'hammer' ? 0.52 : (p.weaponId === 'axe' ? 0.72 : 0.9);
+      }
+
       let mx = inp.moveX || 0, my = inp.moveY || 0;
       const ml = hypot(mx, my);
       if (ml > 1) { mx /= ml; my /= ml; }
 
       const controlScale = p.knockTimer > 0.15 ? 0.35 : 1.0;
-      const accel = (onIce ? C.ICE_ACCEL : C.MOVE_ACCEL) * speedBoost * controlScale;
+      const accel = (onIce ? C.ICE_ACCEL : C.MOVE_ACCEL) * speedBoost * controlScale * attackSlow;
       p.vx += mx * accel * dt;
       p.vy += my * accel * dt;
 
-      // Dash (Space)
+      // Dash (Space) — cancels windup so you can dodge reactively!
       if (inp.dash && !p._prevDash && p.dashCharges > 0) {
         const bx = ml > 0.15 ? mx : Math.cos(p.angle);
         const by = ml > 0.15 ? my : Math.sin(p.angle);
@@ -651,47 +919,45 @@ RB.Combat = (() => {
         p.dashCharges -= 1;
         p.invulnTimer = C.DASH_INVULN;
         p.knockTimer = 0;
+        if (p.attack && p.attack.phase === 'windup') p.attack = null;
         match.events.push({ type: 'dash', playerId: p.id, x: p.x, y: p.y });
 
-        // Dash Mine passive!
         if (p.passives.dashMine > 0) {
           match.mines.push({
             id: 'mn_' + Math.random().toString(36).slice(2, 7),
             ownerId: p.id,
             color: C.COLORS[p.colorIdx].hex,
-            x: oldX,
-            y: oldY,
-            armTimer: 0.35,
-            life: 11,
+            x: oldX, y: oldY,
+            armTimer: 0.35, life: 11,
             level: p.passives.dashMine
           });
         }
       }
       p._prevDash = !!inp.dash;
 
-      // Primary fire (LMB - hold or click)
-      if (inp.lmb && p.lmbCd <= 0) {
-        fireBolt(match, p);
+      // Weapon Attacks (LMB Primary / RMB Special)
+      if (!p.attack) {
+        if (inp.rmb && !p._prevRmb && p.rmbCd <= 0) {
+          startWeaponAttack(match, p, 'rmb');
+        } else if (inp.lmb && p.lmbCd <= 0) {
+          startWeaponAttack(match, p, 'lmb');
+        }
       }
       p._prevLmb = !!inp.lmb;
-
-      // Active Skill 1 (RMB)
-      if (inp.rmb && !p._prevRmb && p.rmbCd <= 0 && p.rmbSkill) {
-        triggerActiveSkill(match, p, p.rmbSkill, 'rmb');
-      }
       p._prevRmb = !!inp.rmb;
 
-      // Active Skill 2 (E)
+      // Draft Active Skill (E)
       if (inp.skillE && !p._prevE && p.eCd <= 0 && p.eSkill) {
-        triggerActiveSkill(match, p, p.eSkill, 'e');
+        triggerESkill(match, p, p.eSkill);
       }
       p._prevE = !!inp.skillE;
 
+      // Advance active melee attack
+      updateMeleeAttack(match, p, dt);
+
       // Drag & integrate
       let dragBase = onIce ? C.ICE_DRAG : C.GROUND_DRAG;
-      if (p.knockTimer > 0) {
-        dragBase = Math.max(dragBase, C.KNOCK_DRAG - p.passives.armor * 0.015);
-      }
+      if (p.knockTimer > 0) dragBase = Math.max(dragBase, C.KNOCK_DRAG - (p.passives.armor || 0) * 0.015);
       const dragPow = Math.pow(dragBase, dt * 60);
       p.vx *= dragPow;
       p.vy *= dragPow;
@@ -699,17 +965,15 @@ RB.Combat = (() => {
       const spd = hypot(p.vx, p.vy);
       if (spd > C.MAX_SPEED) {
         const sc = C.MAX_SPEED / spd;
-        p.vx *= sc;
-        p.vy *= sc;
+        p.vx *= sc; p.vy *= sc;
       }
 
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-
       p.trail.push({ x: p.x, y: p.y });
       if (p.trail.length > 10) p.trail.shift();
 
-      // Jump Pads!
+      // Jump Pads
       if (p.padCd <= 0) {
         for (const pad of match.arena.jumpPads) {
           if (hypot(p.x - pad.x, p.y - pad.y) <= pad.r + p.r * 0.5) {
@@ -724,21 +988,18 @@ RB.Combat = (() => {
         }
       }
 
-      // Obelisk Runes pickup!
+      // Obelisk Runes
       for (let ri = match.arena.runes.length - 1; ri >= 0; ri--) {
         const rn = match.arena.runes[ri];
         if (hypot(p.x - rn.x, p.y - rn.y) <= p.r + rn.r + 6) {
-          if (rn.kind === 'overdrive') {
-            p.overdriveTimer = 7.5;
-          } else {
-            p.instability = Math.max(0, p.instability - 55);
-          }
+          if (rn.kind === 'overdrive') p.overdriveTimer = 7.5;
+          else p.instability = Math.max(0, p.instability - 55);
           match.events.push({ type: 'rune_pickup', playerId: p.id, name: p.name, kind: rn.kind, x: rn.x, y: rn.y });
           match.arena.runes.splice(ri, 1);
         }
       }
 
-      // Collision vs Central Obelisk
+      // Central Obelisk collision
       const ob = match.arena.obelisk;
       {
         const dx = p.x - ob.x, dy = p.y - ob.y;
@@ -746,17 +1007,13 @@ RB.Combat = (() => {
         const minD = p.r + ob.r;
         if (d < minD) {
           const nx = dx / d, ny = dy / d;
-          p.x = ob.x + nx * minD;
-          p.y = ob.y + ny * minD;
+          p.x = ob.x + nx * minD; p.y = ob.y + ny * minD;
           const vn = p.vx * nx + p.vy * ny;
-          if (vn < 0) {
-            p.vx -= 1.6 * vn * nx;
-            p.vy -= 1.6 * vn * ny;
-          }
+          if (vn < 0) { p.vx -= 1.6 * vn * nx; p.vy -= 1.6 * vn * ny; }
         }
       }
 
-      // Collision vs Destructible Pillars (with WALL SLAM!)
+      // Destructible Pillars (with Wall-Slam!)
       for (const pil of match.arena.pillars) {
         if (!pil.alive) continue;
         const dx = p.x - pil.x, dy = p.y - pil.y;
@@ -765,10 +1022,8 @@ RB.Combat = (() => {
         if (d < minD) {
           const nx = dx / d, ny = dy / d;
           const impactSpd = -(p.vx * nx + p.vy * ny);
-
-          // High-speed knockback slam through pillar!
           if (p.knockTimer > 0 && impactSpd >= C.WALL_SLAM_SPEED) {
-            damagePillar(match, pil, 3, p.x, p.y); // shatter pillar!
+            damagePillar(match, pil, 3, p.x, p.y);
             if (p.instability >= C.WALL_SLAM_LETHAL_INST) {
               eliminatePlayer(match, p, 'slam');
               break;
@@ -779,8 +1034,7 @@ RB.Combat = (() => {
               match.events.push({ type: 'hit', victimId: p.id, x: p.x, y: p.y, heavy: true, inst: Math.round(p.instability) });
             }
           } else {
-            p.x = pil.x + nx * minD;
-            p.y = pil.y + ny * minD;
+            p.x = pil.x + nx * minD; p.y = pil.y + ny * minD;
             if (impactSpd > 0) {
               p.vx += 1.45 * impactSpd * nx;
               p.vy += 1.45 * impactSpd * ny;
@@ -794,19 +1048,17 @@ RB.Combat = (() => {
       }
       if (!p.alive) continue;
 
-      // Lava Ring-Out check!
+      // Lava Ring-Out
       if (!Arena.isOnIsland(match.arena, p.x, p.y)) {
         p.lavaTimer += dt;
         p.instability = Math.min(250, p.instability + 55 * dt);
-        if (p.lavaTimer >= C.LAVA_GRACE) {
-          eliminatePlayer(match, p, 'lava');
-        }
+        if (p.lavaTimer >= C.LAVA_GRACE) eliminatePlayer(match, p, 'lava');
       } else {
         p.lavaTimer = Math.max(0, p.lavaTimer - dt * 2.5);
       }
     }
 
-    // 3. Player vs Player elastic bump
+    // Player vs Player body bump
     for (let i = 0; i < match.players.length; i++) {
       const a = match.players[i];
       if (!a.alive) continue;
@@ -831,96 +1083,37 @@ RB.Combat = (() => {
       }
     }
 
-    // 4. Update Projectiles (Bolts, Swap Beams, Hooks)
+    // Projectiles (Swap, Hook, Slash Wave)
     for (let i = match.projectiles.length - 1; i >= 0; i--) {
       const pr = match.projectiles[i];
-      pr.age += dt;
       pr.life -= dt;
-      if (pr.padCd > 0) pr.padCd -= dt;
-      if (pr.life <= 0) {
-        match.projectiles.splice(i, 1);
-        continue;
-      }
-
-      // Growing passive
-      if (pr.growing > 0) {
-        const scale = 1 + Math.min(1.15, pr.age * (0.85 + pr.growing * 0.45));
-        pr.r = pr.baseR * scale;
-      }
-
+      if (pr.life <= 0) { match.projectiles.splice(i, 1); continue; }
       pr.x += pr.vx * dt;
       pr.y += pr.vy * dt;
 
-      // Jump pads boost projectiles too!
-      if (pr.padCd <= 0) {
-        for (const pad of match.arena.jumpPads) {
-          if (hypot(pr.x - pad.x, pr.y - pad.y) <= pad.r) {
-            const sp = Math.max(980, hypot(pr.vx, pr.vy) * 1.25);
-            pr.vx = pad.dirX * sp;
-            pr.vy = pad.dirY * sp;
-            pr.kb *= 1.25;
-            pr.padCd = 0.35;
-            pad.flash = 0.8;
-            break;
-          }
-        }
-      }
-
-      // Hit Pillars or Obelisk (with Ricochet +50%!)
-      let destroyed = false;
+      // Obstacles
+      let hitObs = false;
       const obstacles = [match.arena.obelisk, ...match.arena.pillars.filter(pl => pl.alive)];
       for (const obs of obstacles) {
-        const dx = pr.x - obs.x, dy = pr.y - obs.y;
-        const d = hypot(dx, dy) || 0.01;
-        if (d <= pr.r + obs.r) {
-          const nx = dx / d, ny = dy / d;
-          if (obs.hp !== undefined) {
-            damagePillar(match, obs, 1, pr.x, pr.y);
-          }
-          if (pr.explosive > 0) {
-            triggerExplosiveAoE(match, pr.x, pr.y, findPlayer(match, pr.ownerId), pr.explosive);
-          }
-          if (pr.bouncesLeft > 0) {
-            pr.bouncesLeft -= 1;
-            pr.x = obs.x + nx * (obs.r + pr.r + 2);
-            pr.y = obs.y + ny * (obs.r + pr.r + 2);
-            const dot = pr.vx * nx + pr.vy * ny;
-            pr.vx = (pr.vx - 2 * dot * nx) * 1.22;
-            pr.vy = (pr.vy - 2 * dot * ny) * 1.22;
-            pr.kb *= 1.5;   // +50% power per ricochet!
-            pr.inst *= 1.35;
-            pr.life += 0.45;
-            match.events.push({ type: 'ricochet', x: pr.x, y: pr.y });
-          } else {
-            destroyed = true;
-          }
+        if (hypot(pr.x - obs.x, pr.y - obs.y) <= pr.r + obs.r) {
+          if (obs.hp !== undefined) damagePillar(match, obs, 1, pr.x, pr.y);
+          hitObs = true;
           break;
         }
       }
-      if (destroyed) {
-        match.projectiles.splice(i, 1);
-        continue;
-      }
+      if (hitObs) { match.projectiles.splice(i, 1); continue; }
 
-      // Hit Players (with Mirror Shield ×2 reflect!)
       const owner = findPlayer(match, pr.ownerId);
       for (const target of match.players) {
         if (!target.alive || target.id === pr.ownerId) continue;
-        const dx = target.x - pr.x, dy = target.y - pr.y;
-        const d = hypot(dx, dy);
-        const hitR = target.r + pr.r + (target.mirrorTimer > 0 ? 12 : 2);
-        if (d <= hitR) {
-          // 🪞 MIRROR SHIELD REFLECT!
+        if (hypot(target.x - pr.x, target.y - pr.y) <= target.r + pr.r + (target.mirrorTimer > 0 ? 12 : 2)) {
           if (target.mirrorTimer > 0) {
-            const sp = hypot(pr.vx, pr.vy) * 1.85;
-            const aimX = Math.cos(target.angle);
-            const aimY = Math.sin(target.angle);
-            pr.vx = aimX * sp;
-            pr.vy = aimY * sp;
+            const sp = hypot(pr.vx, pr.vy) * 1.8;
+            pr.vx = Math.cos(target.angle) * sp;
+            pr.vy = Math.sin(target.angle) * sp;
             pr.ownerId = target.id;
-            pr.kb *= 1.85;
-            pr.inst *= 1.5;
-            pr.life = 1.4;
+            pr.kb *= 1.8;
+            pr.life = 1.0;
             pr.reflected = true;
             pr.color = '#fef08a';
             match.events.push({ type: 'reflect', playerId: target.id, x: target.x, y: target.y });
@@ -928,9 +1121,7 @@ RB.Combat = (() => {
           }
 
           if (pr.kind === 'swap' && owner && owner.alive) {
-            // 🔄 SWAP POSITIONS!
-            const ox = owner.x, oy = owner.y;
-            const ovx = owner.vx, ovy = owner.vy;
+            const ox = owner.x, oy = owner.y, ovx = owner.vx, ovy = owner.vy;
             owner.x = target.x; owner.y = target.y;
             owner.vx = target.vx * 0.4; owner.vy = target.vy * 0.4;
             owner.lavaTimer = 0;
@@ -939,22 +1130,16 @@ RB.Combat = (() => {
             target.lastAttackerId = owner.id;
             target.lastAttackerTime = match.time;
             target.knockTimer = 0.45;
-            match.effects.push({ type: 'beam', ax: owner.x, ay: owner.y, bx: target.x, by: target.y, color: '#e879f9', life: 0.38, maxLife: 0.38 });
+            match.effects.push({ type: 'beam', ax: owner.x, ay: owner.y, bx: target.x, by: target.y, color: '#e879f9', life: 0.36, maxLife: 0.36 });
             match.events.push({ type: 'swap_hit', ownerId: owner.id, targetId: target.id, x: target.x, y: target.y });
           } else if (pr.kind === 'hook' && owner && owner.alive) {
-            // 🪝 ENERGY HOOK PULL!
             const px = owner.x - target.x, py = owner.y - target.y;
             const pd = hypot(px, py) || 1;
-            applyKnockback(match, target, owner, px / pd, py / pd, pr.kb, pr.inst);
+            applyKnockback(match, target, owner, px / pd, py / pd, pr.kb, pr.inst, false);
             match.effects.push({ type: 'beam', ax: owner.x, ay: owner.y, bx: target.x, by: target.y, color: '#38bdf8', life: 0.3, maxLife: 0.3 });
           } else {
-            // Standard / Mutated Kinetic Bolt
             const sp = hypot(pr.vx, pr.vy) || 1;
-            const growMult = pr.growing > 0 ? (1 + Math.min(0.9, pr.age * 0.75)) : 1;
-            applyKnockback(match, target, owner, pr.vx / sp, pr.vy / sp, pr.kb * growMult, pr.inst * growMult);
-            if (pr.explosive > 0) {
-              triggerExplosiveAoE(match, pr.x, pr.y, owner, pr.explosive);
-            }
+            applyKnockback(match, target, owner, pr.vx / sp, pr.vy / sp, pr.kb, pr.inst, false);
           }
 
           match.projectiles.splice(i, 1);
@@ -963,7 +1148,7 @@ RB.Combat = (() => {
       }
     }
 
-    // 5. Update Gravity Bombs (Pull -> Explode!)
+    // Gravity Bombs
     for (let i = match.gravBombs.length - 1; i >= 0; i--) {
       const gb = match.gravBombs[i];
       gb.vx *= Math.pow(0.91, dt * 60);
@@ -973,8 +1158,6 @@ RB.Combat = (() => {
       gb.timer -= dt;
 
       const owner = findPlayer(match, gb.ownerId);
-
-      // Pull everyone (except owner) inward during vortex
       for (const o of match.players) {
         if (!o.alive || o.id === gb.ownerId) continue;
         const dx = gb.x - o.x, dy = gb.y - o.y;
@@ -996,29 +1179,25 @@ RB.Combat = (() => {
           const dx = o.x - gb.x, dy = o.y - gb.y;
           const d = hypot(dx, dy) || 1;
           if (d <= gb.pullRadius + o.r) {
-            applyKnockback(match, o, owner, dx / d, dy / d, 720, 32);
+            applyKnockback(match, o, owner, dx / d, dy / d, 700, 30, false);
           }
         }
         match.gravBombs.splice(i, 1);
       }
     }
 
-    // 6. Update Dash Mines
+    // Dash Mines
     for (let i = match.mines.length - 1; i >= 0; i--) {
       const mn = match.mines[i];
       mn.life -= dt;
       if (mn.armTimer > 0) mn.armTimer -= dt;
       if (mn.life <= 0) { match.mines.splice(i, 1); continue; }
-
       if (mn.armTimer <= 0) {
         let triggered = false;
         const owner = findPlayer(match, mn.ownerId);
         for (const o of match.players) {
           if (!o.alive || o.id === mn.ownerId) continue;
-          if (hypot(o.x - mn.x, o.y - mn.y) <= 68) {
-            triggered = true;
-            break;
-          }
+          if (hypot(o.x - mn.x, o.y - mn.y) <= 68) { triggered = true; break; }
         }
         if (triggered) {
           const rad = 145 + mn.level * 22;
@@ -1028,16 +1207,14 @@ RB.Combat = (() => {
             if (!o.alive || o.id === mn.ownerId) continue;
             const dx = o.x - mn.x, dy = o.y - mn.y;
             const d = hypot(dx, dy) || 1;
-            if (d <= rad + o.r) {
-              applyKnockback(match, o, owner, dx / d, dy / d, 580 + mn.level * 110, 28 + mn.level * 8);
-            }
+            if (d <= rad + o.r) applyKnockback(match, o, owner, dx / d, dy / d, 580 + mn.level * 110, 28 + mn.level * 8, false);
           }
           match.mines.splice(i, 1);
         }
       }
     }
 
-    // 7. Check Round Winner!
+    // Round Winner check
     if (match.players.length > 1) {
       const alive = match.players.filter(p => p.alive);
       if (alive.length <= 1) {

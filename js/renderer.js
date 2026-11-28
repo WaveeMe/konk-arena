@@ -530,6 +530,68 @@ RB.Renderer = (() => {
         ctx.moveTo(ef.ax, ef.ay);
         ctx.lineTo(ef.bx, ef.by);
         ctx.stroke();
+      } else if (ef.type === 'slash') {
+        // Luminous crescent weapon swipe arc!
+        const startA = ef.ang - ef.arc * 0.5;
+        const endA = ef.ang + ef.arc * 0.5;
+        ctx.shadowColor = ef.color;
+        ctx.shadowBlur = 20;
+        ctx.strokeStyle = ef.color;
+        ctx.lineWidth = 22 * a + 4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(ef.x, ef.y, ef.r * 0.86, startA, endA);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 6 * a + 1.5;
+        ctx.beginPath();
+        ctx.arc(ef.x, ef.y, ef.r * 0.94, startA, endA);
+        ctx.stroke();
+      } else if (ef.type === 'thrust') {
+        // Sharp Spear piercing lance streak!
+        ctx.shadowColor = ef.color;
+        ctx.shadowBlur = 20;
+        ctx.strokeStyle = ef.color;
+        ctx.lineWidth = (ef.width || 24) * 0.65 * a + 4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(ef.ax, ef.ay);
+        ctx.lineTo(ef.bx, ef.by);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 5 * a + 1.5;
+        ctx.beginPath();
+        ctx.moveTo(ef.ax, ef.ay);
+        ctx.lineTo(ef.bx, ef.by);
+        ctx.stroke();
+      } else if (ef.type === 'slam') {
+        // Warhammer earth-shattering slam + radial cracks!
+        const curR = ef.r * (1.06 - a * 0.35);
+        ctx.fillStyle = `rgba(251, 146, 60, ${0.32 * a})`;
+        ctx.beginPath();
+        ctx.arc(ef.x, ef.y, curR, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.shadowColor = '#fb923c';
+        ctx.shadowBlur = 24;
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 8 * a + 2;
+        ctx.beginPath();
+        ctx.arc(ef.x, ef.y, curR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = '#fff7ed';
+        ctx.lineWidth = 2.5;
+        for (let i = 0; i < 6; i++) {
+          const ang = (i / 6) * Math.PI * 2 + 0.3;
+          ctx.beginPath();
+          ctx.moveTo(ef.x + Math.cos(ang) * 12, ef.y + Math.sin(ang) * 12);
+          ctx.lineTo(ef.x + Math.cos(ang) * ef.r * 0.9, ef.y + Math.sin(ang) * ef.r * 0.9);
+          ctx.stroke();
+        }
       }
       ctx.restore();
     }
@@ -555,14 +617,24 @@ RB.Renderer = (() => {
         ctx.beginPath();
         ctx.moveTo(-14, -9); ctx.lineTo(12, 0); ctx.lineTo(-14, 9);
         ctx.stroke();
+      } else if (pr.kind === 'wave') {
+        // Crescent blade energy wave!
+        ctx.rotate(Math.atan2(pr.vy, pr.vx));
+        ctx.strokeStyle = pr.reflected ? '#fef08a' : pr.color;
+        ctx.lineWidth = 7;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(-8, 0, pr.r, -0.95, 0.95);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(-6, 0, pr.r, -0.8, 0.8);
+        ctx.stroke();
       } else {
         ctx.fillStyle = pr.reflected ? '#fef08a' : pr.color;
         ctx.beginPath();
         ctx.arc(0, 0, pr.r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(0, 0, pr.r * 0.48, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
@@ -574,6 +646,120 @@ RB.Renderer = (() => {
     if (inst < 95) return '#fde047';
     if (inst < 145) return '#fb923c';
     return '#fb7185';
+  }
+
+  function drawWeaponInHand(ctx, p, accentHex) {
+    const wid = p.weaponId || 'sword';
+    const atk = p.attack;
+    const reachScale = 1 + ((p.passives && p.passives.reach) || 0) * 0.16;
+
+    let rotOffset = 0.45;
+    let thrustOffset = 0;
+    let hotGlow = false;
+
+    if (atk) {
+      const sd = atk.swingDir || 1;
+      if (atk.phase === 'windup') {
+        const wProg = 1 - Math.max(0, atk.timer / Math.max(0.01, atk.windupDur));
+        hotGlow = true;
+        if (atk.shape === 'thrust') {
+          rotOffset = 0;
+          thrustOffset = -14 * wProg;
+        } else if (atk.shape === 'slam') {
+          rotOffset = -1.35 * wProg;
+          thrustOffset = -8 * wProg;
+        } else {
+          rotOffset = -sd * (1.25 * wProg + 0.4);
+        }
+      } else {
+        const aProg = 1 - Math.max(0, atk.timer / Math.max(0.01, atk.activeDur));
+        hotGlow = true;
+        if (atk.shape === 'spin') {
+          rotOffset = aProg * Math.PI * 2;
+        } else if (atk.shape === 'thrust') {
+          rotOffset = 0;
+          thrustOffset = Math.sin(aProg * Math.PI) * 62 * reachScale;
+        } else if (atk.shape === 'slam') {
+          rotOffset = -0.35 + aProg * 0.55;
+          thrustOffset = 18 * reachScale;
+        } else {
+          const halfArc = (atk.arc || 2.1) * 0.55;
+          rotOffset = sd * (-halfArc + aProg * halfArc * 2);
+        }
+      }
+    } else if (wid === 'spear') {
+      rotOffset = 0.08;
+    }
+
+    ctx.save();
+    ctx.rotate(rotOffset);
+    ctx.translate(thrustOffset, 0);
+    if (hotGlow) {
+      ctx.shadowColor = '#fde047';
+      ctx.shadowBlur = 16;
+    }
+
+    if (wid === 'sword') {
+      // ⚔️ Sleek gleaming broadsword
+      const len = 58 * reachScale;
+      ctx.fillStyle = '#fbbf24'; // crossguard
+      ctx.fillRect(p.r + 2, -10, 5, 20);
+      ctx.fillStyle = '#f8fafc'; // blade
+      ctx.beginPath();
+      ctx.moveTo(p.r + 7, -4.5);
+      ctx.lineTo(p.r + 7 + len, 0);
+      ctx.lineTo(p.r + 7, 4.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = accentHex;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    } else if (wid === 'axe') {
+      // 🪓 Heavy double-bearded Battle Axe
+      const len = 68 * reachScale;
+      ctx.fillStyle = '#78350f'; // shaft
+      ctx.fillRect(p.r - 4, -3, len, 6);
+      ctx.fillStyle = '#e2e8f0'; // huge crescent axe head
+      ctx.beginPath();
+      ctx.moveTo(p.r + len - 22, -4);
+      ctx.quadraticCurveTo(p.r + len + 4, -26, p.r + len + 10, 0);
+      ctx.quadraticCurveTo(p.r + len + 4, 26, p.r + len - 22, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = hotGlow ? '#fde047' : accentHex;
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+    } else if (wid === 'spear') {
+      // 🔱 Long precision Spear with bright glowing tip
+      const len = 90 * reachScale;
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(p.r - 12, -2.5, len, 5);
+      // Sharp lance tip
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(p.r - 12 + len, -7.5);
+      ctx.lineTo(p.r + 18 + len, 0);
+      ctx.lineTo(p.r - 12 + len, 7.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = accentHex;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    } else {
+      // 🔨 Massive Runed Warhammer
+      const len = 62 * reachScale;
+      ctx.fillStyle = '#713f12';
+      ctx.fillRect(p.r - 4, -3.5, len, 7);
+      ctx.fillStyle = hotGlow ? '#fb923c' : '#94a3b8';
+      ctx.strokeStyle = hotGlow ? '#fef08a' : '#f8fafc';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.roundRect(p.r + len - 14, -20, 24, 40, 5);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    ctx.restore();
   }
 
   function drawPlayer(ctx, match, p, localPlayer) {
@@ -633,17 +819,42 @@ RB.Renderer = (() => {
       ctx.restore();
     }
 
-    // Body rotated to aim
-    ctx.save();
-    ctx.rotate(p.angle);
+    // Telegraphed windup indicator on ground for Hammer Slam / Axe Cleave!
+    if (p.attack && p.attack.phase === 'windup') {
+      const atk = p.attack;
+      const wProg = 1 - Math.max(0, atk.timer / Math.max(0.01, atk.windupDur));
+      ctx.save();
+      ctx.rotate(atk.dirAngle);
+      if (atk.shape === 'slam') {
+        ctx.fillStyle = `rgba(251, 146, 60, ${0.12 + wProg * 0.22})`;
+        ctx.strokeStyle = `rgba(253, 224, 71, ${0.4 + wProg * 0.5})`;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(atk.reach, 0, atk.slamRadius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // Shrinking inner ring showing exact impact moment
+        ctx.beginPath();
+        ctx.arc(atk.reach, 0, atk.slamRadius * wProg, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (atk.shape === 'arc' && p.weaponId === 'axe') {
+        ctx.fillStyle = `rgba(251, 146, 60, ${0.08 + wProg * 0.14})`;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, atk.reach, -atk.arc * 0.5, atk.arc * 0.5);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
 
-    // Wand / Arcane Cannon
-    ctx.fillStyle = '#e2e8f0';
-    ctx.fillRect(p.r * 0.55, -5, 13, 10);
-    ctx.fillStyle = col.hex;
-    ctx.beginPath();
-    ctx.arc(p.r + 7, 0, 4.5, 0, Math.PI * 2);
-    ctx.fill();
+    // Body rotated to aim (or attack direction during active swing)
+    ctx.save();
+    const facing = p.attack ? p.attack.dirAngle : p.angle;
+    ctx.rotate(facing);
+
+    // Draw Held Weapon with live windup/swing/thrust animation!
+    drawWeaponInHand(ctx, p, col.hex);
 
     // Main orb body
     ctx.shadowColor = col.hex;

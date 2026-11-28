@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>RiftBrawl.io — Магическая Арена Раундов</title>
+  <title>RiftBrawl.io — Арена Оружия и Раундов</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@500;700;800;900&family=JetBrains+Mono:wght@600;800&display=swap" rel="stylesheet" />
@@ -16,25 +16,36 @@
   <div id="menuOverlay" class="overlay visible">
     <div class="menu-shell">
       <div class="brand">
-        <div class="brand-badge">КОНКАРЕНА • WARLOCK × ROUNDS • P2P ОНЛАЙН</div>
+        <div class="brand-badge">КОНКАРЕНА • БЛИЖНИЙ БОЙ × ROUNDS • P2P ОНЛАЙН</div>
         <h1 class="brand-title">RIFT<span class="accent">BRAWL</span>.IO</h1>
-        <p class="brand-sub">Парящий остров над лавой. Копи врагам нестабильность, выбивай за край, круши колонны и собирай безумный билд между раундами!</p>
+        <p class="brand-sub">Выбери оружие перед боем! Руби, коли, круши колонны, выбивай врагов в лаву и прокачивай билд между раундами.</p>
       </div>
 
       <div class="menu-grid">
         <!-- Setup Panel -->
         <section class="panel">
           <div class="field">
-            <label for="nickInput">Твой позывной</label>
-            <input id="nickInput" type="text" maxlength="14" placeholder="Маг-Разрушитель" autocomplete="off" />
+            <label>Выбери оружие</label>
+            <div id="weaponPicker" class="weapon-picker"></div>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="nickInput">Твой позывной</label>
+              <input id="nickInput" type="text" maxlength="14" placeholder="Берсерк" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label>Цвет бойца</label>
+              <div id="colorPicker" class="color-picker"></div>
+            </div>
           </div>
 
           <div class="field-row">
             <div class="field">
               <label for="winsSelect">Побед в матче</label>
               <select id="winsSelect">
-                <option value="3" selected>До 3 побед (быстро)</option>
-                <option value="5">До 5 побед (эпик-билды)</option>
+                <option value="3" selected>До 3 побед</option>
+                <option value="5">До 5 побед</option>
               </select>
             </div>
             <div class="field">
@@ -48,16 +59,10 @@
             </div>
           </div>
 
-          <div class="field-row align-center">
-            <div class="field">
-              <label>Цвет бойца</label>
-              <div id="colorPicker" class="color-picker"></div>
-            </div>
-            <label class="toggle-box" title="Выбывшие игроки летают призраками и могут пускать слабый ветер раз в 6с">
-              <input id="ghostToggle" type="checkbox" checked />
-              <span>👻 Призраки после смерти</span>
-            </label>
-          </div>
+          <label class="toggle-box" title="Выбывшие игроки летают призраками и могут пускать слабый ветер раз в 6с">
+            <input id="ghostToggle" type="checkbox" checked />
+            <span>👻 Призраки после смерти (могут сдувать живых)</span>
+          </label>
 
           <button id="btnPlaySolo" class="btn btn-primary">⚔️ В БОЙ (С БОТАМИ)</button>
 
@@ -76,34 +81,36 @@
 
         <!-- Guide Panel -->
         <section class="panel guide-panel">
-          <h2>Как драться и побеждать</h2>
+          <div id="weaponDetailBox" class="weapon-detail"></div>
+
+          <h2>Управление</h2>
           <div class="controls-list">
             <div class="ctrl-item">
               <kbd>W A S D</kbd>
               <div>
-                <strong>Движение по острову</strong>
-                <span>Осторожнее в ледяном секторе — там скользишь как на коньках!</span>
+                <strong>Движение</strong>
+                <span>Осторожнее в ледяном секторе — там скользишь!</span>
               </div>
             </div>
             <div class="ctrl-item">
               <kbd>ЛКМ</kbd>
               <div>
-                <strong>Энерго-шар</strong>
-                <span>Набивает врагу % Нестабильности и отталкивает. Чем выше %, тем дальше он улетает!</span>
+                <strong>Основная атака оружия</strong>
+                <span>Набивает Нестабильность и отталкивает. Одновременные удары — ⚔️ Парирование!</span>
               </div>
             </div>
             <div class="ctrl-item">
-              <kbd>ПКМ / E</kbd>
+              <kbd>ПКМ</kbd>
               <div>
-                <strong>Активные способности</strong>
-                <span>Старт: Ударная волна. В драфте: Зеркальный щит, Обмен местами, Грави-бомба, Крюк, Блинк!</span>
+                <strong>Спецудар оружия</strong>
+                <span>У каждого оружия свой уникальный приём (выпад, вихрь, таран, удар по земле).</span>
               </div>
             </div>
             <div class="ctrl-item">
-              <kbd>ПРОБЕЛ</kbd>
+              <kbd>ПРОБЕЛ / E</kbd>
               <div>
-                <strong>Рывок (Dash)</strong>
-                <span>Уклоняйся от залпов и спасайся у края лавы.</span>
+                <strong>Рывок + Навык из драфта</strong>
+                <span>Уклоняйся от замахов и открывай Блинк, Крюк, Обмен местами, Грави-бомбу и Щит!</span>
               </div>
             </div>
           </div>
@@ -112,7 +119,7 @@
             <div class="callout-icon">🃏</div>
             <div>
               <strong>Рогалик-драфт между раундами</strong>
-              <p>После каждого раунда выбери 1 из 3 карт (новые навыки или стакающиеся мутаторы: тройной залп, рикошет +50%, мины, вампиризм). Проигравшие раунд получают <b>повышенный шанс на Эпик-карты</b> для камбэка!</p>
+              <p>После каждого раунда выбирай 1 из 3 карт (удлинение клинка, ударные волны, берсерк, вампиризм, новые навыки на <b>E</b>). Проигравшим — повышенный шанс на Эпик-карты!</p>
             </div>
           </div>
         </section>
@@ -130,7 +137,6 @@
 
   <!-- ================= IN-GAME HUD ================= -->
   <div id="hud" class="hud hidden">
-    <!-- Top Left: Round & Buttons -->
     <div class="hud-top-left">
       <div class="round-pill">
         <span id="hudRoundNum">РАУНД 1</span>
@@ -144,13 +150,11 @@
       <div id="myPassivesBar" class="passives-bar"></div>
     </div>
 
-    <!-- Top Center: Arena Status & Popups -->
     <div class="hud-top-center">
       <div id="phaseBadge" class="phase-badge">ОСТРОВ СТАБИЛЕН • ОБРУШЕНИЕ ЧЕРЕЗ 25с</div>
       <div id="bannerStack" class="banner-stack"></div>
     </div>
 
-    <!-- Top Right: Match Scoreboard & Killfeed -->
     <div class="hud-top-right">
       <div class="scoreboard">
         <div class="sb-title">🏆 ПОБЕДЫ В РАУНДАХ</div>
@@ -159,10 +163,8 @@
       <div id="killFeed" class="kill-feed"></div>
     </div>
 
-    <!-- Center Countdown / Big Announcement -->
     <div id="centerAnnounce" class="center-announce hidden">3</div>
 
-    <!-- Bottom Center: Instability Meter + 4-Button Skill Bar -->
     <div class="hud-bottom-center">
       <div id="ghostBanner" class="ghost-banner hidden">
         👻 РЕЖИМ ПРИЗРАКА — Жми <b>ЛКМ</b> или <b>ПРОБЕЛ</b> чтобы пустить порыв ветра!
@@ -178,14 +180,14 @@
         <div class="skills-dock">
           <div class="skill-slot" id="slotLmb">
             <span class="slot-key">ЛКМ</span>
-            <span class="slot-icon">🔮</span>
-            <span class="slot-name">Шар</span>
+            <span class="slot-icon" id="iconLmb">⚔️</span>
+            <span class="slot-name" id="nameLmb">Меч</span>
             <div class="slot-cd" id="cdLmb"></div>
           </div>
           <div class="skill-slot" id="slotRmb">
             <span class="slot-key">ПКМ</span>
-            <span class="slot-icon" id="iconRmb">🌊</span>
-            <span class="slot-name" id="nameRmb">Волна</span>
+            <span class="slot-icon" id="iconRmb">⚡</span>
+            <span class="slot-name" id="nameRmb">Выпад</span>
             <div class="slot-cd" id="cdRmb"></div>
           </div>
           <div class="skill-slot" id="slotSpace">

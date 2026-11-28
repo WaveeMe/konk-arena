@@ -60,6 +60,28 @@ RB.Audio = (() => {
     isMuted: () => muted,
 
     playBolt: () => tone('triangle', 560, 210, 0.1, 0.12),
+    playSword: () => {
+      noise('highpass', 1800, 620, 0.1, 0.14);
+      tone('triangle', 680, 280, 0.08, 0.09);
+    },
+    playAxe: () => {
+      noise('bandpass', 720, 190, 0.17, 0.22);
+      tone('sawtooth', 260, 95, 0.15, 0.13);
+    },
+    playSpear: () => {
+      noise('highpass', 2400, 900, 0.09, 0.16);
+      tone('sine', 840, 360, 0.09, 0.12);
+    },
+    playHammerSlam: () => {
+      tone('sine', 130, 32, 0.34, 0.34);
+      noise('lowpass', 780, 110, 0.28, 0.28);
+      tone('triangle', 220, 58, 0.2, 0.16);
+    },
+    playClash: () => {
+      tone('triangle', 1480, 920, 0.16, 0.18);
+      tone('sine', 2240, 1680, 0.18, 0.14, 0.01);
+      noise('highpass', 3000, 1200, 0.08, 0.12);
+    },
     playDash: () => noise('bandpass', 1100, 260, 0.16, 0.18),
     playWave: () => {
       tone('sine', 240, 80, 0.22, 0.2);
