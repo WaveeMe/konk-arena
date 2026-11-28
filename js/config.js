@@ -1,68 +1,282 @@
-window.TIO = window.TIO || {};
+window.RB = window.RB || {};
 
-TIO.Config = {
-  // Arena
-  ARENA_RADIUS: 1380,
-  MIN_ROYALE_RADIUS: 420,
-  ROYALE_SHRINK_SPEED: 14, // px/sec after warmup
-  ROYALE_WARMUP: 8,        // seconds before shrink starts
-  OUT_OF_BOUNDS_GRACE: 0.72, // seconds outside ring before disintegration (clutch harpoon save!)
+RB.Config = {
+  // Island & Collapse
+  ISLAND_RADIUS: 1180,
+  MIN_ISLAND_RADIUS: 250,
+  COLLAPSE_DELAY: 25,        // seconds before island begins crumbling
+  COLLAPSE_SPEED: 20,        // px/sec shrink toward random focal point
+  LAVA_GRACE: 0.85,          // seconds in lava before ring-out (clutch blink/swap window!)
+  OBELISK_INTERVAL: 18,      // seconds between central obelisk rune spawns
+
+  // Ice biome wedge (NW sector: angle from -PI to -PI/2)
+  ICE_ANGLE_START: -Math.PI * 0.92,
+  ICE_ANGLE_END: -Math.PI * 0.42,
+
+  // Round & Draft timing
+  COUNTDOWN_TIME: 2.1,
+  ROUND_END_PAUSE: 2.3,
+  DRAFT_TIME: 10.5,
 
   // Player physics
   PLAYER_RADIUS: 22,
-  THRUST_ACCEL: 860,
-  DRAG: 0.985,             // per 60Hz tick (space feel with controllable grip)
-  MAX_SPEED: 1280,
-  BOOST_IMPULSE: 520,
-  BOOST_COOLDOWN: 2.35,
-  RESPAWN_TIME: 2.5,
-  SPAWN_SHIELD: 2.0,       // brief spawn invulnerability
+  MOVE_ACCEL: 2150,
+  ICE_ACCEL: 920,
+  GROUND_DRAG: 0.885,        // crisp responsive movement on stone
+  ICE_DRAG: 0.982,           // slippery skating in ice sector!
+  KNOCK_DRAG: 0.962,         // preserve momentum during knockback flight
+  MAX_SPEED: 1450,
+  WALL_SLAM_SPEED: 760,      // speed into pillar to shatter & slam!
+  WALL_SLAM_LETHAL_INST: 115,
 
-  // Harpoon & Tether
-  HARPOON_SPEED: 1750,
-  HARPOON_RANGE: 540,
-  TETHER_MIN_LEN: 68,
-  TETHER_MAX_LEN: 560,
-  REEL_SPEED: 340,
-  TETHER_STIFFNESS: 26,    // spring-pull correction
-  ORBIT_SLING_BOOST: 1.0038, // subtle orbital acceleration when swinging hard around asteroid
-  SUPER_ASTEROID_BOOST: 1.0072,
-  WHIP_TRANSFER: 1.18,     // extra snap when whipping another player
-  KILL_CREDIT_WINDOW: 4.0, // seconds last tetherer gets kill credit for spike/ring-out
+  // Base combat
+  BOLT_CD: 0.52,
+  BOLT_SPEED: 920,
+  BOLT_RADIUS: 11,
+  BOLT_LIFE: 1.55,
+  BOLT_INST: 24,
+  BOLT_KB: 440,
 
-  // Chainsaw (Цепная пила!)
-  CHAINSAW_MIN_TENSION: 0.72, // rope stretched >= 72% of restLength
-  CHAINSAW_CHARGE_RATE: 2.8,  // seconds^-1 to ignite once taut
-  CHAINSAW_DECAY_RATE: 1.9,
-  CHAINSAW_ACTIVE_THRESHOLD: 0.55,
-  CHAINSAW_HIT_RADIUS: 16,    // extra beam half-width on top of victim radius
+  DASH_CD: 2.4,
+  DASH_IMPULSE: 680,
+  DASH_INVULN: 0.14,
 
-  // World objects
-  ASTEROID_COUNT: 10,
-  SPIKE_COUNT: 8,
-  ORB_COUNT: 14,
-  ORB_RADIUS: 11,
-  ORB_SCORE: 25,
-  KILL_SCORE: 150,
-  CHAINSAW_BONUS_SCORE: 100,
+  // Ghost mode
+  GHOST_GUST_CD: 6.0,
+  GHOST_GUST_RADIUS: 230,
+  GHOST_GUST_FORCE: 290,
 
-  // Visual / Juice
-  HITSTOP_KILL: 0.055,
-  HITSTOP_CHAINSAW: 0.075,
+  KILL_CREDIT_WINDOW: 4.8,
+  HITSTOP_KILL: 0.065,
+  HITSTOP_REFLECT: 0.055,
 
-  // Team / Ship Palette
+  // Active Skills Catalog
+  SKILLS: {
+    wave: {
+      id: 'wave',
+      name: 'Волна',
+      fullName: 'Ударная волна',
+      icon: '🌊',
+      cd: 3.4,
+      desc: 'Сдувает врагов и снаряды вокруг тебя.'
+    },
+    mirror: {
+      id: 'mirror',
+      name: 'Щит',
+      fullName: 'Зеркальный щит',
+      icon: '🪞',
+      cd: 3.8,
+      duration: 0.48,
+      desc: 'На 0.48с отражает снаряды обратно с ×2 скоростью и силой!'
+    },
+    swap: {
+      id: 'swap',
+      name: 'Обмен',
+      fullName: 'Обмен местами',
+      icon: '🔄',
+      cd: 5.2,
+      desc: 'Луч меняет тебя и врага местами. Топ над лавой!'
+    },
+    grav: {
+      id: 'grav',
+      name: 'Грави',
+      fullName: 'Грави-бомба',
+      icon: '🧲',
+      cd: 5.5,
+      desc: 'Стягивает врагов в воронку, а через 1с взрывает в стороны!'
+    },
+    hook: {
+      id: 'hook',
+      name: 'Крюк',
+      fullName: 'Энерго-крюк',
+      icon: '🪝',
+      cd: 4.0,
+      desc: 'Хватает врага на дистанции и резко дёргает к тебе!'
+    },
+    blink: {
+      id: 'blink',
+      name: 'Блинк',
+      fullName: 'Телепорт',
+      icon: '⚡',
+      cd: 4.4,
+      desc: 'Мгновенный скачок к курсору (340px) сквозь колонны и над лавой!'
+    }
+  },
+
+  // Draft Cards Pool (15 cards: active skills + stackable passive mutators)
+  CARDS: [
+    // Active skills
+    {
+      id: 'card_mirror',
+      kind: 'skill',
+      skillId: 'mirror',
+      rarity: 'rare',
+      icon: '🪞',
+      title: 'Зеркальный щит',
+      slotTag: 'АКТИВНЫЙ НАВЫК',
+      desc: 'На 0.48с отражает любой вражеский снаряд обратно с ×2 скоростью и отталкиванием!'
+    },
+    {
+      id: 'card_swap',
+      kind: 'skill',
+      skillId: 'swap',
+      rarity: 'epic',
+      icon: '🔄',
+      title: 'Обмен местами',
+      slotTag: 'АКТИВНЫЙ НАВЫК',
+      desc: 'Выпускает луч: при попадании мгновенно меняет тебя и врага позициями!'
+    },
+    {
+      id: 'card_grav',
+      kind: 'skill',
+      skillId: 'grav',
+      rarity: 'rare',
+      icon: '🧲',
+      title: 'Грави-бомба',
+      slotTag: 'АКТИВНЫЙ НАВЫК',
+      desc: 'Кидает сферу, которая 1с стягивает всех в центр, а затем разносит взрывом.'
+    },
+    {
+      id: 'card_hook',
+      kind: 'skill',
+      skillId: 'hook',
+      rarity: 'common',
+      icon: '🪝',
+      title: 'Энерго-крюк',
+      slotTag: 'АКТИВНЫЙ НАВЫК',
+      desc: 'Цепляет врага и с силой притягивает прямо к тебе или в пропасть.'
+    },
+    {
+      id: 'card_blink',
+      kind: 'skill',
+      skillId: 'blink',
+      rarity: 'rare',
+      icon: '⚡',
+      title: 'Блинк-телепорт',
+      slotTag: 'АКТИВНЫЙ НАВЫК',
+      desc: 'Мгновенный телепорт к курсору: спасение над лавой и заход за спину!'
+    },
+    {
+      id: 'card_megawave',
+      kind: 'passive',
+      passiveKey: 'waveAmp',
+      rarity: 'common',
+      icon: '🌊',
+      title: 'Мега-волна',
+      slotTag: 'ПАССИВКА • СТАКАЕТСЯ',
+      desc: '+40% радиус и сила всех ударных импульсов, а выстрелы толкают на +20% сильнее.'
+    },
+
+    // Passive mutators
+    {
+      id: 'card_triple',
+      kind: 'passive',
+      passiveKey: 'multishot',
+      rarity: 'epic',
+      icon: '🔱',
+      title: 'Тройной залп',
+      slotTag: 'МУТАТОР ЛКМ • СТАКАЕТСЯ',
+      desc: 'Твой ЛКМ выпускает +2 дополнительных энерго-шара веером!'
+    },
+    {
+      id: 'card_ricochet',
+      kind: 'passive',
+      passiveKey: 'ricochet',
+      rarity: 'rare',
+      icon: '🎱',
+      title: 'Рикошет +50%',
+      slotTag: 'МУТАТОР ЛКМ • СТАКАЕТСЯ',
+      desc: 'Снаряды отскакивают от колонн (+2 отскока) и усиливаются на +50% за каждый отскок!'
+    },
+    {
+      id: 'card_grow',
+      kind: 'passive',
+      passiveKey: 'growing',
+      rarity: 'common',
+      icon: '☄️',
+      title: 'Растущие снаряды',
+      slotTag: 'МУТАТОР ЛКМ • СТАКАЕТСЯ',
+      desc: 'В полёте шары раздуваются до ×2 размера и бьют заметно сильнее на дистанции.'
+    },
+    {
+      id: 'card_mine',
+      kind: 'passive',
+      passiveKey: 'dashMine',
+      rarity: 'rare',
+      icon: '💣',
+      title: 'Мина после рывка',
+      slotTag: 'МУТАТОР ПРОБЕЛА • СТАКАЕТСЯ',
+      desc: 'Каждый рывок оставляет за тобой энерго-мину, взрывающую подошедших врагов!'
+    },
+    {
+      id: 'card_vamp',
+      kind: 'passive',
+      passiveKey: 'vamp',
+      rarity: 'common',
+      icon: '🩸',
+      title: 'Вампиризм',
+      slotTag: 'ПАССИВКА • СТАКАЕТСЯ',
+      desc: 'Попадания по врагам охлаждают тебя, снимая -18% твоей Нестабильности!'
+    },
+    {
+      id: 'card_doubledash',
+      kind: 'passive',
+      passiveKey: 'extraDash',
+      rarity: 'epic',
+      icon: '💨',
+      title: 'Двойной рывок',
+      slotTag: 'МУТАТОР ПРОБЕЛА • СТАКАЕТСЯ',
+      desc: '+1 дополнительный заряд рывка и ускорение его отката на 20%!'
+    },
+    {
+      id: 'card_heavy',
+      kind: 'passive',
+      passiveKey: 'armor',
+      rarity: 'common',
+      icon: '🛡️',
+      title: 'Каменный панцирь',
+      slotTag: 'ПАССИВКА • СТАКАЕТСЯ',
+      desc: 'Ты получаешь на 25% меньше отталкивания и быстрее гасишь полёт.'
+    },
+    {
+      id: 'card_haste',
+      kind: 'passive',
+      passiveKey: 'haste',
+      rarity: 'common',
+      icon: '⏱️',
+      title: 'Турбо-откат',
+      slotTag: 'ПАССИВКА • СТАКАЕТСЯ',
+      desc: 'Все твои навыки и выстрелы перезаряжаются на 24% быстрее!'
+    },
+    {
+      id: 'card_explosive',
+      kind: 'passive',
+      passiveKey: 'explosive',
+      rarity: 'rare',
+      icon: '💥',
+      title: 'Взрывные шары',
+      slotTag: 'МУТАТОР ЛКМ • СТАКАЕТСЯ',
+      desc: 'Твои снаряды детонируют по площади при попадании в врага или колонну!'
+    }
+  ],
+
+  RARITY_LABEL: {
+    common: 'Обычная',
+    rare: 'Редкая',
+    epic: 'Эпическая'
+  },
+
   COLORS: [
-    { id: 0, name: 'Циан',    hex: '#22d3ee', glow: 'rgba(34,211,238,0.55)' },
-    { id: 1, name: 'Коралл',  hex: '#f43f5e', glow: 'rgba(244,63,94,0.55)' },
-    { id: 2, name: 'Янтарь',  hex: '#f59e0b', glow: 'rgba(245,158,11,0.55)' },
-    { id: 3, name: 'Изумруд', hex: '#34d399', glow: 'rgba(52,211,153,0.55)' },
-    { id: 4, name: 'Неон',    hex: '#a855f7', glow: 'rgba(168,85,247,0.55)' },
-    { id: 5, name: 'Лайм',    hex: '#a3e635', glow: 'rgba(163,230,53,0.55)' }
+    { id: 0, name: 'Циан',    hex: '#22d3ee' },
+    { id: 1, name: 'Пламя',   hex: '#fb923c' },
+    { id: 2, name: 'Рубин',   hex: '#f43f5e' },
+    { id: 3, name: 'Неон',    hex: '#a855f7' },
+    { id: 4, name: 'Изумруд', hex: '#34d399' },
+    { id: 5, name: 'Золото',  hex: '#facc15' }
   ],
 
   BOT_NAMES: [
-    'Орбита', 'Гарпун', 'Пила-X', 'Комета', 'Вихрь', 'Квазар',
-    'Фобос', 'Спутник', 'Кратер', 'Искра', 'Шторм', 'Зенит',
-    'Пульсар', 'Вектор', 'Буран'
+    'Варлок', 'Магма', 'Рифт', 'Фрост', 'Спектр', 'Обелиск',
+    'Вспышка', 'Титан', 'Астрал', 'Вулкан', 'Шквал', 'Руна'
   ]
 };

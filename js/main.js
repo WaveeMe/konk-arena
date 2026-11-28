@@ -1,15 +1,16 @@
 (() => {
-  const C = TIO.Config;
-  const G = TIO.Game;
-  const A = TIO.Audio;
+  const C = RB.Config;
+  const G = RB.Game;
+  const A = RB.Audio;
 
   const dom = {
     canvas: document.getElementById('gameCanvas'),
     menuOverlay: document.getElementById('menuOverlay'),
     nickInput: document.getElementById('nickInput'),
-    modeSelect: document.getElementById('modeSelect'),
+    winsSelect: document.getElementById('winsSelect'),
     botCountSelect: document.getElementById('botCountSelect'),
     colorPicker: document.getElementById('colorPicker'),
+    ghostToggle: document.getElementById('ghostToggle'),
     btnPlaySolo: document.getElementById('btnPlaySolo'),
     btnCreateRoom: document.getElementById('btnCreateRoom'),
     roomCodeInput: document.getElementById('roomCodeInput'),
@@ -23,36 +24,57 @@
     roomPlayersCount: document.getElementById('roomPlayersCount'),
 
     hud: document.getElementById('hud'),
-    hudKills: document.getElementById('hudKills'),
-    hudStreak: document.getElementById('hudStreak'),
-    hudScore: document.getElementById('hudScore'),
+    hudRoundNum: document.getElementById('hudRoundNum'),
+    hudTargetWins: document.getElementById('hudTargetWins'),
     btnSound: document.getElementById('btnSound'),
     btnMenu: document.getElementById('btnMenu'),
-    modeBadge: document.getElementById('modeBadge'),
+    myPassivesBar: document.getElementById('myPassivesBar'),
+    phaseBadge: document.getElementById('phaseBadge'),
     bannerStack: document.getElementById('bannerStack'),
-    leaderboardList: document.getElementById('leaderboardList'),
+    scoreboardList: document.getElementById('scoreboardList'),
     killFeed: document.getElementById('killFeed'),
-    tetherChip: document.getElementById('tetherChip'),
-    boostFill: document.getElementById('boostFill'),
+    centerAnnounce: document.getElementById('centerAnnounce'),
+    ghostBanner: document.getElementById('ghostBanner'),
+    instValue: document.getElementById('instValue'),
+    instFill: document.getElementById('instFill'),
 
-    deathBanner: document.getElementById('deathBanner'),
-    deathTitle: document.getElementById('deathTitle'),
-    deathReason: document.getElementById('deathReason'),
-    respawnTimer: document.getElementById('respawnTimer'),
-    btnRestartRound: document.getElementById('btnRestartRound')
+    slotLmb: document.getElementById('slotLmb'),
+    cdLmb: document.getElementById('cdLmb'),
+    slotRmb: document.getElementById('slotRmb'),
+    iconRmb: document.getElementById('iconRmb'),
+    nameRmb: document.getElementById('nameRmb'),
+    cdRmb: document.getElementById('cdRmb'),
+    slotSpace: document.getElementById('slotSpace'),
+    nameSpace: document.getElementById('nameSpace'),
+    cdSpace: document.getElementById('cdSpace'),
+    slotE: document.getElementById('slotE'),
+    iconE: document.getElementById('iconE'),
+    nameE: document.getElementById('nameE'),
+    cdE: document.getElementById('cdE'),
+
+    draftOverlay: document.getElementById('draftOverlay'),
+    draftComebackBadge: document.getElementById('draftComebackBadge'),
+    draftTimerFill: document.getElementById('draftTimerFill'),
+    draftTimerText: document.getElementById('draftTimerText'),
+    draftCards: document.getElementById('draftCards'),
+    draftWaitMsg: document.getElementById('draftWaitMsg'),
+
+    victoryOverlay: document.getElementById('victoryOverlay'),
+    victoryTitle: document.getElementById('victoryTitle'),
+    victorySub: document.getElementById('victorySub'),
+    victoryStandings: document.getElementById('victoryStandings'),
+    btnRematch: document.getElementById('btnRematch'),
+    btnVictoryMenu: document.getElementById('btnVictoryMenu')
   };
 
   let selectedColor = 0;
-
-  // Restore saved nickname & color
-  const savedNick = localStorage.getItem('tio_nick');
-  dom.nickInput.value = savedNick || ('Пилот-' + Math.floor(10 + Math.random() * 89));
-  const savedColor = parseInt(localStorage.getItem('tio_color'), 10);
+  const savedNick = localStorage.getItem('rb_nick');
+  dom.nickInput.value = savedNick || ('Маг-' + Math.floor(10 + Math.random() * 89));
+  const savedColor = parseInt(localStorage.getItem('rb_color'), 10);
   if (!isNaN(savedColor) && savedColor >= 0 && savedColor < C.COLORS.length) {
     selectedColor = savedColor;
   }
 
-  // Build color picker
   C.COLORS.forEach((col, idx) => {
     const sw = document.createElement('button');
     sw.type = 'button';
@@ -62,10 +84,8 @@
     sw.title = col.name;
     sw.addEventListener('click', () => {
       selectedColor = idx;
-      localStorage.setItem('tio_color', String(idx));
-      dom.colorPicker.querySelectorAll('.color-swatch').forEach((el, i) => {
-        el.classList.toggle('active', i === idx);
-      });
+      localStorage.setItem('rb_color', String(idx));
+      dom.colorPicker.querySelectorAll('.color-swatch').forEach((el, i) => el.classList.toggle('active', i === idx));
     });
     dom.colorPicker.appendChild(sw);
   });
@@ -82,12 +102,13 @@
   }
 
   function getOpts() {
-    const nick = (dom.nickInput.value || '').trim().slice(0, 14) || 'Пилот';
-    localStorage.setItem('tio_nick', nick);
+    const nick = (dom.nickInput.value || '').trim().slice(0, 14) || 'Боец';
+    localStorage.setItem('rb_nick', nick);
     return {
       name: nick,
-      mode: dom.modeSelect.value,
+      targetWins: parseInt(dom.winsSelect.value, 10) || 3,
       botCount: parseInt(dom.botCountSelect.value, 10) || 0,
+      ghostsEnabled: !!dom.ghostToggle.checked,
       colorIdx: selectedColor
     };
   }
@@ -105,8 +126,7 @@
 
   dom.btnJoinRoom.addEventListener('click', () => {
     A.unlock();
-    const code = dom.roomCodeInput.value.trim();
-    G.joinRemoteRoom(code, getOpts(), setStatus);
+    G.joinRemoteRoom(dom.roomCodeInput.value.trim(), getOpts(), setStatus);
   });
 
   dom.roomCodeInput.addEventListener('keydown', (e) => {
@@ -117,7 +137,7 @@
   });
 
   dom.btnCopyLink.addEventListener('click', () => {
-    const code = TIO.Net.getRoomCode();
+    const code = RB.Net.getRoomCode();
     if (!code) return;
     const url = `${window.location.origin}${window.location.pathname}?room=${code}`;
     navigator.clipboard?.writeText(url).then(() => {
@@ -130,16 +150,15 @@
 
   dom.btnSound.addEventListener('click', () => G.toggleMute());
   dom.btnMenu.addEventListener('click', () => G.returnToMenu());
-  dom.btnRestartRound.addEventListener('click', () => G.restartRound());
+  dom.btnRematch.addEventListener('click', () => G.rematch());
+  dom.btnVictoryMenu.addEventListener('click', () => G.returnToMenu());
 
-  // Check ?room=XXXX invite link
   const params = new URLSearchParams(window.location.search);
   const inviteRoom = params.get('room');
   if (inviteRoom) {
     dom.roomCodeInput.value = inviteRoom.toUpperCase().slice(0, 6);
-    setStatus(`Приглашение в комнату ${dom.roomCodeInput.value} — выбери ник/цвет и нажми «Войти»!`, false);
+    setStatus(`Приглашение в комнату ${dom.roomCodeInput.value} — выбери ник и нажми «Войти»!`, false);
   }
 
-  // Boot game engine
   G.init(dom.canvas, dom);
 })();

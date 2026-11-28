@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Tether.io — Арена на верёвках</title>
+  <title>RiftBrawl.io — Магическая Арена Раундов</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@500;700;800;900&family=JetBrains+Mono:wght@600;800&display=swap" rel="stylesheet" />
@@ -12,60 +12,61 @@
 <body>
   <canvas id="gameCanvas"></canvas>
 
-  <!-- ================= MENU / LOBBY OVERLAY ================= -->
+  <!-- ================= MENU / LOBBY ================= -->
   <div id="menuOverlay" class="overlay visible">
     <div class="menu-shell">
       <div class="brand">
-        <div class="brand-badge">ALPHA TEST • P2P + БОТЫ</div>
-        <h1 class="brand-title">TETHER<span class="accent">.IO</span></h1>
-        <p class="brand-sub">Арена на верёвках — разгоняйся об астероиды, швыряй врагов в шипы и собирай цепную пилу с друзьями!</p>
+        <div class="brand-badge">КОНКАРЕНА • WARLOCK × ROUNDS • P2P ОНЛАЙН</div>
+        <h1 class="brand-title">RIFT<span class="accent">BRAWL</span>.IO</h1>
+        <p class="brand-sub">Парящий остров над лавой. Копи врагам нестабильность, выбивай за край, круши колонны и собирай безумный билд между раундами!</p>
       </div>
 
       <div class="menu-grid">
-        <!-- Left card: player setup & quick play -->
+        <!-- Setup Panel -->
         <section class="panel">
           <div class="field">
             <label for="nickInput">Твой позывной</label>
-            <input id="nickInput" type="text" maxlength="14" placeholder="Например: Космонавт" autocomplete="off" />
+            <input id="nickInput" type="text" maxlength="14" placeholder="Маг-Разрушитель" autocomplete="off" />
           </div>
 
           <div class="field-row">
             <div class="field">
-              <label for="modeSelect">Режим игры</label>
-              <select id="modeSelect">
-                <option value="duos">⚡ Союзники (Цепная пила!)</option>
-                <option value="ffa">🔥 Каждый за себя (FFA)</option>
-                <option value="royale">💀 Выживание (Сужение зоны)</option>
+              <label for="winsSelect">Побед в матче</label>
+              <select id="winsSelect">
+                <option value="3" selected>До 3 побед (быстро)</option>
+                <option value="5">До 5 побед (эпик-билды)</option>
               </select>
             </div>
             <div class="field">
-              <label for="botCountSelect">Боты на арене</label>
+              <label for="botCountSelect">Боты на острове</label>
               <select id="botCountSelect">
                 <option value="0">0 (только друзья)</option>
-                <option value="4">4 бота</option>
-                <option value="7" selected>7 ботов</option>
-                <option value="11">11 ботов (хаос)</option>
+                <option value="3">3 бота</option>
+                <option value="5" selected>5 ботов</option>
+                <option value="7">7 ботов (мясорубка)</option>
               </select>
             </div>
           </div>
 
-          <div class="field">
-            <label>Цвет корабля / Команда</label>
-            <div id="colorPicker" class="color-picker"></div>
+          <div class="field-row align-center">
+            <div class="field">
+              <label>Цвет бойца</label>
+              <div id="colorPicker" class="color-picker"></div>
+            </div>
+            <label class="toggle-box" title="Выбывшие игроки летают призраками и могут пускать слабый ветер раз в 6с">
+              <input id="ghostToggle" type="checkbox" checked />
+              <span>👻 Призраки после смерти</span>
+            </label>
           </div>
 
-          <div class="actions-stack">
-            <button id="btnPlaySolo" class="btn btn-primary">
-              <span>🚀 ИГРАТЬ СЕЙЧАС</span>
-            </button>
-          </div>
+          <button id="btnPlaySolo" class="btn btn-primary">⚔️ В БОЙ (С БОТАМИ)</button>
 
-          <div class="divider"><span>ИЛИ С ДРУЗЬЯМИ ОНЛАЙН (P2P)</span></div>
+          <div class="divider"><span>ИГРАТЬ С ДРУЗЬЯМИ ОНЛАЙН (P2P)</span></div>
 
           <div class="multiplayer-box">
             <button id="btnCreateRoom" class="btn btn-cyan">🌐 Создать комнату</button>
             <div class="join-row">
-              <input id="roomCodeInput" type="text" maxlength="6" placeholder="КОД (напр. K7P2)" autocomplete="off" />
+              <input id="roomCodeInput" type="text" maxlength="6" placeholder="КОД (напр. R4K9)" autocomplete="off" />
               <button id="btnJoinRoom" class="btn btn-amber">Войти</button>
             </div>
           </div>
@@ -73,46 +74,45 @@
           <div id="netStatus" class="net-status hidden"></div>
         </section>
 
-        <!-- Right card: controls & mechanics guide -->
+        <!-- Guide Panel -->
         <section class="panel guide-panel">
-          <h2>Управление и фишки</h2>
-
+          <h2>Как драться и побеждать</h2>
           <div class="controls-list">
             <div class="ctrl-item">
               <kbd>W A S D</kbd>
               <div>
-                <strong>Маневры</strong>
-                <span>Двигатели корабля в невесомости</span>
+                <strong>Движение по острову</strong>
+                <span>Осторожнее в ледяном секторе — там скользишь как на коньках!</span>
               </div>
             </div>
             <div class="ctrl-item">
-              <kbd>ЛКМ (зажать)</kbd>
+              <kbd>ЛКМ</kbd>
               <div>
-                <strong>Гарпун-трос</strong>
-                <span>Цепляй астероиды для разгона или врагов для броска. Отпусти — выстрелишь как из пращи!</span>
+                <strong>Энерго-шар</strong>
+                <span>Набивает врагу % Нестабильности и отталкивает. Чем выше %, тем дальше он улетает!</span>
               </div>
             </div>
             <div class="ctrl-item">
               <kbd>ПКМ / E</kbd>
               <div>
-                <strong>Подтянуть трос</strong>
-                <span>Укорачивает верёвку: закручивает орбиту или резко дёргает врага</span>
+                <strong>Активные способности</strong>
+                <span>Старт: Ударная волна. В драфте: Зеркальный щит, Обмен местами, Грави-бомба, Крюк, Блинк!</span>
               </div>
             </div>
             <div class="ctrl-item">
               <kbd>ПРОБЕЛ</kbd>
               <div>
-                <strong>Нитро-рывок</strong>
-                <span>Резкий импульс — идеально, чтобы швырнуть зацепленного врага в шипы</span>
+                <strong>Рывок (Dash)</strong>
+                <span>Уклоняйся от залпов и спасайся у края лавы.</span>
               </div>
             </div>
           </div>
 
           <div class="feature-callout">
-            <div class="callout-icon">⚡</div>
+            <div class="callout-icon">🃏</div>
             <div>
-              <strong>Фишка: Цепная пила!</strong>
-              <p>Зацепись гарпуном за <b>союзника</b> (или в FFA зацепитесь друг за друга вдвоём) и натяните трос — он вспыхнет плазмой и <b>разрежет любого врага</b> пополам! Но осторожно: если один улетит в шипы, потянет второго за собой.</p>
+              <strong>Рогалик-драфт между раундами</strong>
+              <p>После каждого раунда выбери 1 из 3 карт (новые навыки или стакающиеся мутаторы: тройной залп, рикошет +50%, мины, вампиризм). Проигравшие раунд получают <b>повышенный шанс на Эпик-карты</b> для камбэка!</p>
             </div>
           </div>
         </section>
@@ -120,7 +120,7 @@
     </div>
   </div>
 
-  <!-- ================= ROOM LOBBY MODAL (HOST/CLIENT WAITING OR IN-GAME SHARE) ================= -->
+  <!-- ================= P2P ROOM BANNER ================= -->
   <div id="roomBanner" class="room-banner hidden">
     <span id="roomBannerRole" class="pill">ХОСТ</span>
     <span class="room-label">Комната: <strong id="roomBannerCode">----</strong></span>
@@ -130,69 +130,118 @@
 
   <!-- ================= IN-GAME HUD ================= -->
   <div id="hud" class="hud hidden">
-    <!-- Top Left: Player Status + Controls -->
+    <!-- Top Left: Round & Buttons -->
     <div class="hud-top-left">
-      <div class="stat-card">
-        <div class="stat-row">
-          <span class="stat-label">УБИЙСТВА</span>
-          <span id="hudKills" class="stat-val">0</span>
-        </div>
-        <div class="stat-row">
-          <span class="stat-label">СЕРИЯ</span>
-          <span id="hudStreak" class="stat-val accent-amber">0</span>
-        </div>
-        <div class="stat-row">
-          <span class="stat-label">СЧЁТ</span>
-          <span id="hudScore" class="stat-val accent-cyan">0</span>
-        </div>
+      <div class="round-pill">
+        <span id="hudRoundNum">РАУНД 1</span>
+        <span class="sep">•</span>
+        <span id="hudTargetWins">ДО 3 ПОБЕД</span>
       </div>
-
       <div class="hud-buttons">
         <button id="btnSound" class="icon-btn" title="Звук (M)">🔊</button>
         <button id="btnMenu" class="icon-btn" title="В меню (Esc)">☰ Меню</button>
       </div>
+      <div id="myPassivesBar" class="passives-bar"></div>
     </div>
 
-    <!-- Top Center: Chainsaw status / Royale zone / Announcements -->
+    <!-- Top Center: Arena Status & Popups -->
     <div class="hud-top-center">
-      <div id="modeBadge" class="mode-badge hidden"></div>
+      <div id="phaseBadge" class="phase-badge">ОСТРОВ СТАБИЛЕН • ОБРУШЕНИЕ ЧЕРЕЗ 25с</div>
       <div id="bannerStack" class="banner-stack"></div>
     </div>
 
-    <!-- Top Right: Leaderboard & Killfeed -->
+    <!-- Top Right: Match Scoreboard & Killfeed -->
     <div class="hud-top-right">
-      <div class="leaderboard">
-        <div class="lb-title">🏆 ЛИДЕРЫ АРЕНЫ</div>
-        <div id="leaderboardList" class="lb-list"></div>
+      <div class="scoreboard">
+        <div class="sb-title">🏆 ПОБЕДЫ В РАУНДАХ</div>
+        <div id="scoreboardList" class="sb-list"></div>
       </div>
       <div id="killFeed" class="kill-feed"></div>
     </div>
 
-    <!-- Bottom Center: Boost bar & Tether indicator -->
+    <!-- Center Countdown / Big Announcement -->
+    <div id="centerAnnounce" class="center-announce hidden">3</div>
+
+    <!-- Bottom Center: Instability Meter + 4-Button Skill Bar -->
     <div class="hud-bottom-center">
-      <div id="tetherChip" class="tether-chip">ГАРПУН ГОТОВ • ЛКМ</div>
-      <div class="boost-wrap">
-        <span class="boost-label">РЫВОК [ПРОБЕЛ]</span>
-        <div class="boost-track">
-          <div id="boostFill" class="boost-fill"></div>
+      <div id="ghostBanner" class="ghost-banner hidden">
+        👻 РЕЖИМ ПРИЗРАКА — Жми <b>ЛКМ</b> или <b>ПРОБЕЛ</b> чтобы пустить порыв ветра!
+      </div>
+
+      <div class="combat-dock">
+        <div id="instabilityBox" class="instability-box">
+          <div class="inst-label">НЕСТАБИЛЬНОСТЬ</div>
+          <div id="instValue" class="inst-value">0%</div>
+          <div class="inst-bar"><div id="instFill" class="inst-fill"></div></div>
+        </div>
+
+        <div class="skills-dock">
+          <div class="skill-slot" id="slotLmb">
+            <span class="slot-key">ЛКМ</span>
+            <span class="slot-icon">🔮</span>
+            <span class="slot-name">Шар</span>
+            <div class="slot-cd" id="cdLmb"></div>
+          </div>
+          <div class="skill-slot" id="slotRmb">
+            <span class="slot-key">ПКМ</span>
+            <span class="slot-icon" id="iconRmb">🌊</span>
+            <span class="slot-name" id="nameRmb">Волна</span>
+            <div class="slot-cd" id="cdRmb"></div>
+          </div>
+          <div class="skill-slot" id="slotSpace">
+            <span class="slot-key">ПРОБЕЛ</span>
+            <span class="slot-icon">💨</span>
+            <span class="slot-name" id="nameSpace">Рывок</span>
+            <div class="slot-cd" id="cdSpace"></div>
+          </div>
+          <div class="skill-slot locked" id="slotE">
+            <span class="slot-key">E</span>
+            <span class="slot-icon" id="iconE">🔒</span>
+            <span class="slot-name" id="nameE">Из драфта</span>
+            <div class="slot-cd" id="cdE"></div>
+          </div>
         </div>
       </div>
     </div>
+  </div>
 
-    <!-- Respawn / Death / Round-Over Banner -->
-    <div id="deathBanner" class="death-banner hidden">
-      <h2 id="deathTitle">ВЫ УНИЧТОЖЕНЫ</h2>
-      <p id="deathReason">Вас швырнули в шипастую мину</p>
-      <div id="respawnTimer" class="respawn-timer">Возрождение через 2.5с...</div>
-      <button id="btnRestartRound" class="btn btn-primary hidden">🔄 Новый раунд</button>
+  <!-- ================= ROGUELIKE DRAFT OVERLAY ================= -->
+  <div id="draftOverlay" class="overlay draft-overlay">
+    <div class="draft-shell">
+      <div class="draft-header">
+        <div id="draftComebackBadge" class="comeback-badge hidden">🔥 КАМБЭК-БОНУС: ШАНС РЕДКИХ И ЭПИК-КАРТ ПОВЫШЕН!</div>
+        <h2 id="draftTitle">ВЫБЕРИ УСИЛЕНИЕ НА СЛЕДУЮЩИЙ РАУНД</h2>
+        <p id="draftSub">Нажми на карту или клавишу 1 / 2 / 3</p>
+        <div class="draft-timer-wrap">
+          <div id="draftTimerFill" class="draft-timer-fill"></div>
+        </div>
+        <div id="draftTimerText" class="draft-timer-text">10.0с</div>
+      </div>
+
+      <div id="draftCards" class="draft-cards"></div>
+      <div id="draftWaitMsg" class="draft-wait hidden">✅ Выбор сделан! Ожидаем остальных игроков...</div>
     </div>
   </div>
 
-  <!-- PeerJS for zero-server WebRTC P2P multiplayer on GitHub Pages -->
+  <!-- ================= MATCH VICTORY OVERLAY ================= -->
+  <div id="victoryOverlay" class="overlay">
+    <div class="victory-card">
+      <div class="victory-crown">👑</div>
+      <h2 id="victoryTitle">ЧЕМПИОН ОСТРОВА!</h2>
+      <p id="victorySub">Победил со счётом 3 раунда</p>
+      <div id="victoryStandings" class="victory-standings"></div>
+      <div class="victory-actions">
+        <button id="btnRematch" class="btn btn-primary">🔄 Новый матч</button>
+        <button id="btnVictoryMenu" class="btn btn-cyan">☰ В главное меню</button>
+      </div>
+    </div>
+  </div>
+
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script src="js/config.js"></script>
   <script src="js/audio.js"></script>
-  <script src="js/physics.js"></script>
+  <script src="js/arena.js"></script>
+  <script src="js/combat.js"></script>
   <script src="js/ai.js"></script>
   <script src="js/net.js"></script>
   <script src="js/renderer.js"></script>

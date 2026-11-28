@@ -1,279 +1,167 @@
-window.TIO = window.TIO || {};
+window.RB = window.RB || {};
 
-TIO.AI = (() => {
-  const C = TIO.Config;
-  const P = TIO.Physics;
+RB.AI = (() => {
+  const C = RB.Config;
+  const Combat = RB.Combat;
 
-  function updateBots(world, dt) {
-    for (const p of world.players) {
-      if (!p.isBot || !p.alive) continue;
-      computeBotInput(world, p, dt);
+  function updateBots(match, dt) {
+    if (match.phase !== 'fight') return;
+    for (const p of match.players) {
+      if (!p.isBot) continue;
+      if (p.alive) updateFighterBot(match, p, dt);
+      else if (p.isGhost) updateGhostBot(match, p, dt);
     }
   }
 
-  function computeBotInput(world, p, dt) {
+  function updateGhostBot(match, p, dt) {
+    let target = null;
+    let bestD = 9999;
+    for (const o of match.players) {
+      if (!o.alive) continue;
+      const d = Combat.hypot(o.x - p.x, o.y - p.y);
+      if (d < bestD) { bestD = d; target = o; }
+    }
+    if (!target) return;
+    const dx = target.x - p.x, dy = target.y - p.y;
+    const d = Combat.hypot(dx, dy) || 1;
+    p.input = {
+      moveX: dx / d,
+      moveY: dy / d,
+      aimX: target.x,
+      aimY: target.y,
+      lmb: d < 170 && p.ghostGustCd <= 0,
+      rmb: false,
+      dash: false,
+      skillE: false
+    };
+  }
+
+  function updateFighterBot(match, p, dt) {
     if (!p._ai) {
-      p._ai = {
-        timer: Math.random() * 1.5,
-        orbitDir: Math.random() < 0.5 ? 1 : -1,
-        holdTime: 0,
-        wantFire: false,
-        wantReel: false,
-        targetId: null
-      };
+      p._ai = { strafeDir: Math.random() < 0.5 ? 1 : -1, strafeTimer: 1.5 };
     }
     const ai = p._ai;
-    ai.timer -= dt;
-    if (ai.holdTime > 0) ai.holdTime -= dt;
+    ai.strafeTimer -= dt;
+    if (ai.strafeTimer <= 0) {
+      ai.strafeDir *= -1;
+      ai.strafeTimer = 1.2 + Math.random() * 1.6;
+    }
 
-    let moveX = 0;
-    let moveY = 0;
+    const arena = match.arena;
+    let moveX = 0, moveY = 0;
     let aimX = p.x + Math.cos(p.angle) * 200;
     let aimY = p.y + Math.sin(p.angle) * 200;
-    let fire = false;
-    let reel = false;
-    let boost = false;
+    let lmb = false, rmb = false, dash = false, skillE = false;
 
-    // 1. Boundary avoidance
-    const distFromCenter = P.hypot(p.x, p.y) || 1;
-    const dangerEdge = world.arenaRadius - 210;
-    const emergencyEdge = world.arenaRadius - 60;
+    // 1. Stay inside shrinking island!
+    const toCenterX = arena.x - p.x;
+    const toCenterY = arena.y - p.y;
+    const distCenter = Combat.hypot(toCenterX, toCenterY) || 1;
+    const safeLimit = arena.radius - 190;
 
-    if (distFromCenter > dangerEdge) {
-      const pullIn = Math.min(1.6, (distFromCenter - dangerEdge) / 140);
-      moveX -= (p.x / distFromCenter) * pullIn;
-      moveY -= (p.y / distFromCenter) * pullIn;
-    }
+    if (distCenter > safeLimit) {
+      const urg = Math.min(2.2, (distCenter - safeLimit) / 110);
+      moveX += (toCenterX / distCenter) * urg;
+      moveY += (toCenterY / distCenter) * urg;
 
-    // 2. Spike avoidance (strong repulsion)
-    let nearestSpike = null;
-    let nearestSpikeDist = 9999;
-    for (const s of world.spikes) {
-      const dx = p.x - s.x;
-      const dy = p.y - s.y;
-      const d = P.hypot(dx, dy) || 1;
-      if (d < nearestSpikeDist) {
-        nearestSpikeDist = d;
-        nearestSpike = s;
-      }
-      if (d < s.r + 165) {
-        const rep = ((s.r + 165 - d) / 165) * 2.4;
-        moveX += (dx / d) * rep;
-        moveY += (dy / d) * rep;
-        if (d < s.r + 75 && p.boostCd <= 0) {
-          boost = true;
-        }
+      // Emergency recovery if in or near lava!
+      if (distCenter > arena.radius - 35) {
+        aimX = arena.x;
+        aimY = arena.y;
+        if (p.eSkill === 'blink' && p.eCd <= 0) skillE = true;
+        else if (p.dashCharges > 0) dash = true;
       }
     }
 
-    // 3. Emergency asteroid grapple if knocked outside ring!
-    if (distFromCenter > emergencyEdge) {
-      let bestAst = null;
-      let bestD = 9999;
-      for (const a of world.asteroids) {
-        const d = P.hypot(a.x - p.x, a.y - p.y);
-        if (d < C.HARPOON_RANGE - 20 && d < bestD && P.hypot(a.x, a.y) < distFromCenter) {
-          bestD = d;
-          bestAst = a;
-        }
-      }
-      if (bestAst) {
-        aimX = bestAst.x;
-        aimY = bestAst.y;
-        fire = true;
-        reel = true;
-        if (p.boostCd <= 0) boost = true;
-        p.input = { moveX, moveY, aimX, aimY, fire, reel, boost };
-        return;
-      }
-    }
-
-    // Find closest enemy & closest ally
-    let nearestEnemy = null;
-    let nearestEnemyDist = 9999;
-    let ally = null;
-    let allyDist = 9999;
-
-    for (const other of world.players) {
-      if (!other.alive || other.id === p.id) continue;
-      const d = P.hypot(other.x - p.x, other.y - p.y);
-      if (P.areAllies(world, p, other)) {
-        if (!other.isBot || d < allyDist) {
-          ally = other;
-          allyDist = d;
-        }
-      } else if (d < nearestEnemyDist) {
-        nearestEnemyDist = d;
-        nearestEnemy = other;
-      }
-    }
-
-    // 4. Partner / Duos Chainsaw behavior!
-    if (ally && world.mode === 'duos') {
-      const allyLinkedToMe =
-        ally.tether && ally.tether.state === 'latched' &&
-        ally.tether.targetType === 'player' && ally.tether.targetId === p.id;
-      const meLinkedToAlly =
-        p.tether && p.tether.state === 'latched' &&
-        p.tether.targetType === 'player' && p.tether.targetId === ally.id;
-
-      // If we are linked in a chainsaw pair, maneuver to stretch rope across the enemy!
-      if ((allyLinkedToMe || meLinkedToAlly) && nearestEnemy && nearestEnemyDist < 680) {
-        // Aim to position on the far side of the enemy relative to ally so the line cuts through enemy
-        const ex = nearestEnemy.x - ally.x;
-        const ey = nearestEnemy.y - ally.y;
-        const elen = P.hypot(ex, ey) || 1;
-        const targetX = nearestEnemy.x + (ex / elen) * 155;
-        const targetY = nearestEnemy.y + (ey / elen) * 155;
-        const tx = targetX - p.x;
-        const ty = targetY - p.y;
-        const tlen = P.hypot(tx, ty) || 1;
-        moveX += (tx / tlen) * 1.15;
-        moveY += (ty / tlen) * 1.15;
-
-        if (meLinkedToAlly) {
-          fire = allyDist < C.TETHER_MAX_LEN - 20;
-          aimX = ally.x;
-          aimY = ally.y;
-          // Keep taut, don't reel too tight
-          reel = allyDist > 340;
-        }
-        p.input = { moveX, moveY, aimX, aimY, fire, reel, boost };
-        return;
-      }
-
-      // If partner bot is near ally and enemy is nearby, latch onto ally to start Chainsaw!
-      if (p.isPartner && !allyLinkedToMe && allyDist > 110 && allyDist < 420 && nearestEnemy && nearestEnemyDist < 540) {
-        aimX = ally.x + ally.vx * 0.12;
-        aimY = ally.y + ally.vy * 0.12;
-        fire = true;
-        // Strafe around enemy
-        const dx = nearestEnemy.x - p.x;
-        const dy = nearestEnemy.y - p.y;
-        const d = P.hypot(dx, dy) || 1;
-        moveX += (-dy / d) * ai.orbitDir * 0.9 + (dx / d) * 0.4;
-        moveY += (dx / d) * ai.orbitDir * 0.9 + (dy / d) * 0.4;
-        p.input = { moveX, moveY, aimX, aimY, fire, reel, boost };
-        return;
-      }
-
-      // Otherwise escort ally loosely
-      if (p.isPartner && allyDist > 290) {
-        const dx = ally.x - p.x;
-        const dy = ally.y - p.y;
-        const d = P.hypot(dx, dy) || 1;
-        moveX += (dx / d) * 0.95;
-        moveY += (dy / d) * 0.95;
-      }
-    }
-
-    // 5. Combat behavior when currently tethered
-    if (p.tether && p.tether.state === 'latched') {
-      if (p.tether.targetType === 'player') {
-        // Whip enemy toward nearest spike or arena edge!
-        const target = P.findPlayer(world, p.tether.targetId);
-        if (target && target.alive && ai.holdTime > 0) {
-          fire = true;
-          aimX = target.x;
-          aimY = target.y;
-          reel = P.hypot(target.x - p.x, target.y - p.y) > 220;
-
-          if (nearestSpike && nearestSpikeDist < 460) {
-            // Pull sideways around spike so enemy swings into it
-            const sx = nearestSpike.x - p.x;
-            const sy = nearestSpike.y - p.y;
-            const sd = P.hypot(sx, sy) || 1;
-            moveX += (-sy / sd) * ai.orbitDir * 1.1;
-            moveY += (sx / sd) * ai.orbitDir * 1.1;
-          } else {
-            // Swing radially
-            const dx = target.x - p.x;
-            const dy = target.y - p.y;
-            const d = P.hypot(dx, dy) || 1;
-            moveX += (-dy / d) * ai.orbitDir * 1.2;
-            moveY += (dx / d) * ai.orbitDir * 1.2;
-          }
-          if (ai.holdTime < 0.35 && p.boostCd <= 0) {
-            boost = true;
-          }
-          p.input = { moveX, moveY, aimX, aimY, fire, reel, boost };
-          return;
-        }
-      } else if (p.tether.targetType === 'asteroid') {
-        // Swing around asteroid and release at high speed!
-        const spd = P.hypot(p.vx, p.vy);
-        if (ai.holdTime > 0 && spd < 680) {
-          fire = true;
-          const dx = p.tether.tipX - p.x;
-          const dy = p.tether.tipY - p.y;
-          const d = P.hypot(dx, dy) || 1;
-          moveX += (-dy / d) * ai.orbitDir * 1.1;
-          moveY += (dx / d) * ai.orbitDir * 1.1;
-          p.input = { moveX, moveY, aimX: p.tether.tipX, aimY: p.tether.tipY, fire, reel: false, boost };
-          return;
+    // 2. Dodge incoming projectiles (or pop Mirror Shield!)
+    let incomingThreat = null;
+    for (const pr of match.projectiles) {
+      if (pr.ownerId === p.id) continue;
+      const dx = p.x - pr.x, dy = p.y - pr.y;
+      const d = Combat.hypot(dx, dy);
+      if (d < 175) {
+        const dot = dx * pr.vx + dy * pr.vy;
+        if (dot > 0) {
+          incomingThreat = pr;
+          break;
         }
       }
     }
-
-    // 6. Pick a goal: chase enemy, orbit asteroid, or collect orb
-    if (nearestEnemy && nearestEnemyDist < 500) {
-      const dx = nearestEnemy.x - p.x;
-      const dy = nearestEnemy.y - p.y;
-      const d = P.hypot(dx, dy) || 1;
-      // Orbit & approach enemy
-      moveX += (dx / d) * 0.72 + (-dy / d) * ai.orbitDir * 0.55;
-      moveY += (dy / d) * 0.72 + (dx / d) * ai.orbitDir * 0.55;
-
-      // Predict enemy lead & shoot harpoon
-      aimX = nearestEnemy.x + nearestEnemy.vx * 0.16;
-      aimY = nearestEnemy.y + nearestEnemy.vy * 0.16;
-      if (ai.timer <= 0 && nearestEnemyDist < C.HARPOON_RANGE - 50) {
-        fire = true;
-        ai.holdTime = 1.1 + Math.random() * 1.1;
-        ai.timer = 1.6 + Math.random() * 1.4;
-        ai.orbitDir = Math.random() < 0.5 ? 1 : -1;
-      }
-    } else {
-      // Grab an orb or swing an asteroid
-      let bestOrb = null;
-      let bestOrbD = 9999;
-      for (const o of world.orbs) {
-        const d = P.hypot(o.x - p.x, o.y - p.y);
-        if (d < bestOrbD) { bestOrbD = d; bestOrb = o; }
-      }
-      if (bestOrb) {
-        const dx = bestOrb.x - p.x;
-        const dy = bestOrb.y - p.y;
-        const d = P.hypot(dx, dy) || 1;
-        moveX += (dx / d) * 0.85;
-        moveY += (dy / d) * 0.85;
-        aimX = bestOrb.x;
-        aimY = bestOrb.y;
-      }
-
-      // Occasionally slingshot around a nearby asteroid
-      if (ai.timer <= 0) {
-        let nearAst = null;
-        let nearAstD = 420;
-        for (const a of world.asteroids) {
-          const d = P.hypot(a.x - p.x, a.y - p.y);
-          if (d > a.r + 70 && d < nearAstD) {
-            nearAstD = d;
-            nearAst = a;
-          }
-        }
-        if (nearAst) {
-          aimX = nearAst.x;
-          aimY = nearAst.y;
-          fire = true;
-          ai.holdTime = 0.9 + Math.random() * 0.8;
-          ai.timer = 2.2 + Math.random() * 1.8;
-          ai.orbitDir = Math.random() < 0.5 ? 1 : -1;
-        }
+    if (incomingThreat) {
+      if (p.eSkill === 'mirror' && p.eCd <= 0) {
+        aimX = incomingThreat.x;
+        aimY = incomingThreat.y;
+        skillE = true;
+      } else if (p.rmbSkill === 'wave' && p.rmbCd <= 0 && Combat.hypot(p.x - incomingThreat.x, p.y - incomingThreat.y) < 130) {
+        rmb = true;
+      } else if (p.dashCharges > 0 && Math.random() < 0.35) {
+        const pl = Combat.hypot(incomingThreat.vx, incomingThreat.vy) || 1;
+        moveX += (-incomingThreat.vy / pl) * ai.strafeDir * 1.6;
+        moveY += (incomingThreat.vx / pl) * ai.strafeDir * 1.6;
+        dash = true;
       }
     }
 
-    p.input = { moveX, moveY, aimX, aimY, fire, reel, boost };
+    // 3. Contest nearby Obelisk Rune
+    let runeTarget = null;
+    for (const rn of arena.runes) {
+      if (Combat.hypot(rn.x - p.x, rn.y - p.y) < 360) {
+        runeTarget = rn;
+        break;
+      }
+    }
+    if (runeTarget && distCenter < safeLimit) {
+      const dx = runeTarget.x - p.x, dy = runeTarget.y - p.y;
+      const d = Combat.hypot(dx, dy) || 1;
+      moveX += (dx / d) * 1.1;
+      moveY += (dy / d) * 1.1;
+    }
+
+    // 4. Find closest alive enemy
+    let enemy = null;
+    let enemyDist = 9999;
+    for (const o of match.players) {
+      if (!o.alive || o.id === p.id) continue;
+      const d = Combat.hypot(o.x - p.x, o.y - p.y);
+      if (d < enemyDist) { enemyDist = d; enemy = o; }
+    }
+
+    if (enemy) {
+      const dx = enemy.x - p.x;
+      const dy = enemy.y - p.y;
+      const d = enemyDist || 1;
+
+      // Predict aim slightly
+      const lead = Math.min(0.35, d / C.BOLT_SPEED);
+      aimX = enemy.x + enemy.vx * lead * 0.7;
+      aimY = enemy.y + enemy.vy * lead * 0.7;
+
+      // Keep mid-range while strafing
+      if (distCenter < safeLimit) {
+        const desired = d > 360 ? 0.75 : (d < 180 ? -0.65 : 0.1);
+        moveX += (dx / d) * desired + (-dy / d) * ai.strafeDir * 0.75;
+        moveY += (dy / d) * desired + (dx / d) * ai.strafeDir * 0.75;
+      }
+
+      // Fire primary bolt
+      if (d < 680 && p.lmbCd <= 0) {
+        lmb = true;
+      }
+
+      // Shockwave when close
+      if (p.rmbSkill === 'wave' && p.rmbCd <= 0 && d < 185) {
+        rmb = true;
+      }
+
+      // Use E skill offensively
+      if (p.eSkill && p.eCd <= 0 && !skillE) {
+        if (p.eSkill === 'grav' && d < 460 && d > 130) skillE = true;
+        else if (p.eSkill === 'hook' && d < 520 && d > 170) skillE = true;
+        else if (p.eSkill === 'swap' && d < 560 && (p.instability > 90 || distCenter > safeLimit)) skillE = true;
+      }
+    }
+
+    p.input = { moveX, moveY, aimX, aimY, lmb, rmb, dash, skillE };
   }
 
   return { updateBots };

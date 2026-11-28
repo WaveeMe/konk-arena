@@ -1,14 +1,14 @@
-window.TIO = window.TIO || {};
+window.RB = window.RB || {};
 
-TIO.Net = (() => {
-  const PREFIX = 'konk-tether-';
+RB.Net = (() => {
+  const PREFIX = 'konk-rift-';
 
   let role = 'offline'; // 'offline' | 'host' | 'client'
   let peer = null;
   let roomCode = null;
   let hostConn = null;
   let clients = new Map(); // peerId -> { conn, playerId }
-  let callbacks = {};
+  let cbs = {};
   let snapAccum = 0;
   let inputAccum = 0;
 
@@ -20,93 +20,76 @@ TIO.Net = (() => {
   }
 
   function disconnect() {
-    for (const entry of clients.values()) {
-      try { entry.conn.close(); } catch (_) {}
-    }
+    for (const e of clients.values()) { try { e.conn.close(); } catch (_) {} }
     clients.clear();
-    if (hostConn) {
-      try { hostConn.close(); } catch (_) {}
-      hostConn = null;
-    }
-    if (peer) {
-      try { peer.destroy(); } catch (_) {}
-      peer = null;
-    }
+    if (hostConn) { try { hostConn.close(); } catch (_) {} hostConn = null; }
+    if (peer) { try { peer.destroy(); } catch (_) {} peer = null; }
     role = 'offline';
     roomCode = null;
   }
 
-  function createRoom(cbs) {
+  function createRoom(callbacks) {
     disconnect();
-    callbacks = cbs || {};
+    cbs = callbacks || {};
     if (typeof Peer === 'undefined') {
-      callbacks.onError && callbacks.onError('PeerJS не загрузился. Проверьте интернет-соединение.');
+      cbs.onError && cbs.onError('PeerJS не загрузился. Проверьте интернет.');
       return;
     }
 
     roomCode = genCode();
     role = 'host';
-    const fullId = PREFIX + roomCode;
+    peer = new Peer(PREFIX + roomCode, { debug: 0 });
 
-    peer = new Peer(fullId, { debug: 0 });
-
-    peer.on('open', () => {
-      callbacks.onHostReady && callbacks.onHostReady(roomCode);
-    });
+    peer.on('open', () => cbs.onHostReady && cbs.onHostReady(roomCode));
 
     peer.on('connection', (conn) => {
-      conn.on('open', () => {
-        clients.set(conn.peer, { conn, playerId: null });
-      });
+      conn.on('open', () => clients.set(conn.peer, { conn, playerId: null }));
 
       conn.on('data', (msg) => {
         if (!msg || typeof msg !== 'object') return;
+        const entry = clients.get(conn.peer);
+        if (!entry) return;
+
         if (msg.type === 'hello') {
-          const entry = clients.get(conn.peer);
-          if (!entry) return;
-          const welcome = callbacks.onClientJoin && callbacks.onClientJoin(conn.peer, msg);
+          const welcome = cbs.onClientJoin && cbs.onClientJoin(conn.peer, msg);
           if (welcome) {
             entry.playerId = welcome.playerId;
             conn.send({ type: 'welcome', ...welcome });
-            callbacks.onPlayersChanged && callbacks.onPlayersChanged(1 + clients.size);
+            cbs.onPlayersChanged && cbs.onPlayersChanged(1 + clients.size);
           }
-        } else if (msg.type === 'input') {
-          const entry = clients.get(conn.peer);
-          if (entry && entry.playerId) {
-            callbacks.onClientInput && callbacks.onClientInput(entry.playerId, msg.input);
-          }
+        } else if (msg.type === 'input' && entry.playerId) {
+          cbs.onClientInput && cbs.onClientInput(entry.playerId, msg.input);
+        } else if (msg.type === 'pick_card' && entry.playerId) {
+          cbs.onClientPickCard && cbs.onClientPickCard(entry.playerId, msg.cardIndex);
         }
       });
 
       const cleanup = () => {
         const entry = clients.get(conn.peer);
-        if (entry && entry.playerId) {
-          callbacks.onClientLeave && callbacks.onClientLeave(entry.playerId);
-        }
+        if (entry && entry.playerId) cbs.onClientLeave && cbs.onClientLeave(entry.playerId);
         clients.delete(conn.peer);
-        callbacks.onPlayersChanged && callbacks.onPlayersChanged(1 + clients.size);
+        cbs.onPlayersChanged && cbs.onPlayersChanged(1 + clients.size);
       };
-
       conn.on('close', cleanup);
       conn.on('error', cleanup);
     });
 
     peer.on('error', (err) => {
-      callbacks.onError && callbacks.onError('Ошибка сети: ' + (err.type || err.message || 'неизвестно'));
+      cbs.onError && cbs.onError('Ошибка сети: ' + (err.type || err.message || 'error'));
     });
   }
 
-  function joinRoom(code, helloPayload, cbs) {
+  function joinRoom(code, helloPayload, callbacks) {
     disconnect();
-    callbacks = cbs || {};
+    cbs = callbacks || {};
     if (typeof Peer === 'undefined') {
-      callbacks.onError && callbacks.onError('PeerJS не загрузился. Проверьте интернет-соединение.');
+      cbs.onError && cbs.onError('PeerJS не загрузился. Проверьте интернет.');
       return;
     }
 
     roomCode = String(code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (!roomCode) {
-      callbacks.onError && callbacks.onError('Введите 4-значный код комнаты.');
+      cbs.onError && cbs.onError('Введите 4-значный код комнаты.');
       return;
     }
 
@@ -115,7 +98,7 @@ TIO.Net = (() => {
 
     const timeout = setTimeout(() => {
       if (role === 'client' && (!hostConn || !hostConn.open)) {
-        callbacks.onError && callbacks.onError('Не удалось подключиться к комнате ' + roomCode + '. Проверьте код.');
+        cbs.onError && cbs.onError('Не удалось подключиться к комнате ' + roomCode + '.');
       }
     }, 9000);
 
@@ -128,104 +111,98 @@ TIO.Net = (() => {
 
       hostConn.on('data', (msg) => {
         if (!msg || typeof msg !== 'object') return;
-        if (msg.type === 'welcome') {
-          callbacks.onWelcome && callbacks.onWelcome(msg, roomCode);
-        } else if (msg.type === 'snap') {
-          callbacks.onSnapshot && callbacks.onSnapshot(msg);
-        } else if (msg.type === 'events') {
-          callbacks.onRemoteEvents && callbacks.onRemoteEvents(msg.list);
-        }
+        if (msg.type === 'welcome') cbs.onWelcome && cbs.onWelcome(msg, roomCode);
+        else if (msg.type === 'snap') cbs.onSnapshot && cbs.onSnapshot(msg);
+        else if (msg.type === 'events') cbs.onRemoteEvents && cbs.onRemoteEvents(msg.list);
       });
 
       hostConn.on('close', () => {
         clearTimeout(timeout);
-        callbacks.onDisconnected && callbacks.onDisconnected('Хост закрыл комнату.');
+        cbs.onDisconnected && cbs.onDisconnected('Хост закрыл комнату.');
       });
 
       hostConn.on('error', (err) => {
         clearTimeout(timeout);
-        callbacks.onError && callbacks.onError('Ошибка соединения: ' + (err.message || err));
+        cbs.onError && cbs.onError('Ошибка соединения: ' + (err.message || err));
       });
     });
 
     peer.on('error', (err) => {
       clearTimeout(timeout);
-      callbacks.onError && callbacks.onError('Комната не найдена или ошибка сети (' + (err.type || 'error') + ').');
+      cbs.onError && cbs.onError('Комната не найдена (' + (err.type || 'error') + ').');
     });
   }
 
-  function packSnapshot(world) {
+  function sendPickCard(cardIndex) {
+    if (role === 'client' && hostConn && hostConn.open) {
+      try { hostConn.send({ type: 'pick_card', cardIndex }); } catch (_) {}
+    }
+  }
+
+  function packSnapshot(m) {
     return {
       type: 'snap',
-      t: Math.round(world.time * 100) / 100,
-      r: Math.round(world.arenaRadius),
-      ro: world.roundOver ? 1 : 0,
-      wt: world.winnerText || '',
+      t: Math.round(m.time * 100) / 100,
+      rt: Math.round(m.roundTime * 10) / 10,
+      rd: m.round,
+      tw: m.targetWins,
+      ph: m.phase,
+      pt: Math.round(m.phaseTimer * 10) / 10,
+      lw: m.lastRoundWinnerName,
+      mw: m.matchWinnerName,
       hm: 1 + clients.size,
-      s: world.spikes.map(s => [Math.round(s.x), Math.round(s.y), Math.round(s.spin * 100) / 100]),
-      o: world.orbs.map(o => [Math.round(o.x), Math.round(o.y)]),
-      p: world.players.map(p => ({
-        id: p.id,
-        n: p.name,
-        c: p.colorIdx,
-        tm: p.teamId,
-        b: p.isBot ? 1 : 0,
-        x: Math.round(p.x * 10) / 10,
-        y: Math.round(p.y * 10) / 10,
-        vx: Math.round(p.vx),
-        vy: Math.round(p.vy),
-        a: Math.round(p.angle * 100) / 100,
-        al: p.alive ? 1 : 0,
-        rt: Math.round(p.respawnTimer * 10) / 10,
-        sh: Math.round(p.shieldTimer * 10) / 10,
-        bc: Math.round(p.boostCd * 100) / 100,
-        ot: Math.round(p.outTimer * 100) / 100,
-        sc: p.score,
-        k: p.kills,
-        st: p.streak,
-        sf: Math.round(p.slingshotFlash * 100) / 100,
-        dr: p.deathReason || '',
-        th: p.tether ? {
-          s: p.tether.state,
-          tx: Math.round(p.tether.tipX),
-          ty: Math.round(p.tether.tipY),
-          tt: p.tether.targetType,
-          ti: p.tether.targetId,
-          tn: Math.round(p.tether.tension * 100) / 100,
-          cc: Math.round(p.tether.chainsawCharge * 100) / 100,
-          cs: p.tether.isChainsaw ? 1 : 0
-        } : null
+      ar: {
+        x: Math.round(m.arena.x),
+        y: Math.round(m.arena.y),
+        r: Math.round(m.arena.radius),
+        cx: Math.round(m.arena.collapseX),
+        cy: Math.round(m.arena.collapseY),
+        cl: m.arena.collapsing ? 1 : 0,
+        ot: Math.round(m.arena.obelisk.timer * 10) / 10,
+        pl: m.arena.pillars.map(p => [Math.round(p.x), Math.round(p.y), p.r, p.hp, p.alive ? 1 : 0]),
+        jp: m.arena.jumpPads.map(j => Math.round(j.flash * 100) / 100),
+        rn: m.arena.runes.map(r => [r.kind, Math.round(r.x), Math.round(r.y)])
+      },
+      pr: m.projectiles.map(p => [p.kind, Math.round(p.x), Math.round(p.y), Math.round(p.vx), Math.round(p.vy), Math.round(p.r), p.color, p.reflected ? 1 : 0]),
+      gb: m.gravBombs.map(g => [Math.round(g.x), Math.round(g.y), Math.round(g.timer * 100) / 100, g.pullRadius]),
+      mn: m.mines.map(n => [Math.round(n.x), Math.round(n.y), n.color, n.armTimer <= 0 ? 1 : 0]),
+      ef: m.effects,
+      p: m.players.map(p => ({
+        id: p.id, n: p.name, c: p.colorIdx, b: p.isBot ? 1 : 0,
+        w: p.wins, k: p.totalKills,
+        x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10,
+        vx: Math.round(p.vx), vy: Math.round(p.vy), a: Math.round(p.angle * 100) / 100,
+        al: p.alive ? 1 : 0, gh: p.isGhost ? 1 : 0,
+        in: Math.round(p.instability), lv: Math.round(p.lavaTimer * 100) / 100,
+        mr: Math.round(p.mirrorTimer * 100) / 100, od: Math.round(p.overdriveTimer * 10) / 10,
+        lc: Math.round(p.lmbCd * 100) / 100, rc: Math.round(p.rmbCd * 100) / 100, ec: Math.round(p.eCd * 100) / 100,
+        dc: p.dashCharges, dr: Math.round(p.dashRecharge * 100) / 100, gc: Math.round(p.ghostGustCd * 10) / 10,
+        rs: p.rmbSkill, es: p.eSkill, ps: p.passives,
+        dp: p.draftPicked ? 1 : 0, cb: p.hasComeback ? 1 : 0,
+        ch: m.phase === 'draft' ? p.draftChoices.map(c => c.id) : []
       }))
     };
   }
 
-  function hostTick(world, dt, events) {
+  function hostTick(match, dt, events) {
     if (role !== 'host' || clients.size === 0) return;
 
-    // Forward important gameplay events immediately
     if (events && events.length > 0) {
-      const important = events.filter(e =>
-        e.type === 'kill' || e.type === 'chainsaw_ignite' ||
-        e.type === 'slingshot' || e.type === 'round_over' ||
-        e.type === 'boost' || e.type === 'latch'
-      );
-      if (important.length > 0) {
-        const packet = { type: 'events', list: important };
-        for (const entry of clients.values()) {
-          if (entry.conn.open && entry.playerId) {
-            try { entry.conn.send(packet); } catch (_) {}
-          }
+      const packet = { type: 'events', list: events };
+      for (const e of clients.values()) {
+        if (e.conn.open && e.playerId) {
+          try { e.conn.send(packet); } catch (_) {}
         }
       }
     }
 
     snapAccum += dt;
-    if (snapAccum >= 1 / 26) {
+    if (snapAccum >= 1 / 25) {
       snapAccum = 0;
-      const snap = packSnapshot(world);
-      for (const entry of clients.values()) {
-        if (entry.conn.open && entry.playerId) {
-          try { entry.conn.send(snap); } catch (_) {}
+      const snap = packSnapshot(match);
+      for (const e of clients.values()) {
+        if (e.conn.open && e.playerId) {
+          try { e.conn.send(snap); } catch (_) {}
         }
       }
     }
@@ -244,9 +221,10 @@ TIO.Net = (() => {
             moveY: input.moveY,
             aimX: Math.round(input.aimX),
             aimY: Math.round(input.aimY),
-            fire: !!input.fire,
-            reel: !!input.reel,
-            boost: !!input.boost
+            lmb: !!input.lmb,
+            rmb: !!input.rmb,
+            dash: !!input.dash,
+            skillE: !!input.skillE
           }
         });
       } catch (_) {}
@@ -257,10 +235,10 @@ TIO.Net = (() => {
     createRoom,
     joinRoom,
     disconnect,
+    sendPickCard,
     hostTick,
     clientTick,
     getRole: () => role,
-    getRoomCode: () => roomCode,
-    getHumanCount: () => (role === 'host' ? 1 + clients.size : 1)
+    getRoomCode: () => roomCode
   };
 })();

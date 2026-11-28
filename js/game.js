@@ -1,29 +1,40 @@
-window.TIO = window.TIO || {};
+window.RB = window.RB || {};
 
-TIO.Game = (() => {
-  const C = TIO.Config;
-  const P = TIO.Physics;
-  const AI = TIO.AI;
-  const R = TIO.Renderer;
-  const A = TIO.Audio;
-  const Net = TIO.Net;
+RB.Game = (() => {
+  const C = RB.Config;
+  const Combat = RB.Combat;
+  const AI = RB.AI;
+  const R = RB.Renderer;
+  const A = RB.Audio;
+  const Net = RB.Net;
 
   let canvas = null;
   let ctx = null;
-  let world = null;
+  let dom = {};
+  let match = null;
   let localPlayerId = null;
   let isMenu = true;
   let hitstop = 0;
   let lastTime = 0;
   let uiAccum = 0;
-  let humanCount = 1;
+  let renderedDraftRound = -1;
+  let localPickedCardIdx = -1;
 
-  // Input state
   const keys = Object.create(null);
   const mouse = { sx: 0, sy: 0, left: false, right: false };
 
-  // DOM refs (filled in init)
-  let dom = {};
+  const PASSIVE_META = {
+    multishot: { icon: '🔱', name: 'Залп' },
+    ricochet:  { icon: '🎱', name: 'Рикошет' },
+    growing:   { icon: '☄️', name: 'Рост' },
+    dashMine:  { icon: '💣', name: 'Мина' },
+    vamp:      { icon: '🩸', name: 'Вамп' },
+    extraDash: { icon: '💨', name: 'Рывки' },
+    armor:     { icon: '🛡️', name: 'Броня' },
+    haste:     { icon: '⏱️', name: 'Откат' },
+    explosive: { icon: '💥', name: 'Взрыв' },
+    waveAmp:   { icon: '🌊', name: 'Волна+' }
+  };
 
   function init(canvasEl, domRefs) {
     canvas = canvasEl;
@@ -33,9 +44,7 @@ TIO.Game = (() => {
     resize();
     window.addEventListener('resize', resize);
     bindInput();
-
-    // Start live animated attract arena behind the menu
-    startAttractWorld();
+    startAttractMatch();
 
     lastTime = performance.now();
     requestAnimationFrame(loop);
@@ -56,11 +65,16 @@ TIO.Game = (() => {
       if (e.code === 'Space') e.preventDefault();
       if (e.code === 'KeyM') toggleMute();
       if (e.code === 'Escape' && !isMenu) returnToMenu();
+
+      // Draft hotkeys 1 / 2 / 3
+      if (!isMenu && match && match.phase === 'draft') {
+        if (e.code === 'Digit1') pickDraftCard(0);
+        if (e.code === 'Digit2') pickDraftCard(1);
+        if (e.code === 'Digit3') pickDraftCard(2);
+      }
     });
 
-    window.addEventListener('keyup', (e) => {
-      keys[e.code] = false;
-    });
+    window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
     canvas.addEventListener('mousemove', (e) => {
       mouse.sx = e.clientX;
@@ -92,77 +106,66 @@ TIO.Game = (() => {
     if (dom.btnSound) dom.btnSound.textContent = A.isMuted() ? '🔇' : '🔊';
   }
 
-  function startAttractWorld() {
+  function startAttractMatch() {
     isMenu = true;
     localPlayerId = null;
-    world = P.createWorld('duos');
-    for (let i = 0; i < 8; i++) {
-      P.createPlayer(world, {
+    match = Combat.createMatch({ targetWins: 99, ghostsEnabled: false });
+    for (let i = 0; i < 6; i++) {
+      Combat.createPlayer(match, {
         id: 'demo_' + i,
         name: C.BOT_NAMES[i % C.BOT_NAMES.length],
-        colorIdx: Math.floor(i / 2) % C.COLORS.length,
-        isBot: true,
-        isPartner: i % 2 === 1
+        colorIdx: i % C.COLORS.length,
+        isBot: true
       });
     }
+    Combat.startRound(match);
+    match.phase = 'fight';
+    match.phaseTimer = 0;
   }
 
-  function spawnMatchWorld(opts) {
-    world = P.createWorld(opts.mode);
-    humanCount = 1;
+  function spawnMatch(opts) {
+    match = Combat.createMatch({
+      targetWins: opts.targetWins,
+      ghostsEnabled: opts.ghostsEnabled
+    });
 
     const myId = 'host_' + Math.random().toString(36).slice(2, 7);
     localPlayerId = myId;
-
-    P.createPlayer(world, {
+    Combat.createPlayer(match, {
       id: myId,
       name: opts.name,
       colorIdx: opts.colorIdx,
       isBot: false
     });
 
-    // Spawn bots
-    const botTotal = opts.botCount;
-    const usedNames = new Set([opts.name]);
-    let partnerSpawned = false;
-
-    for (let i = 0; i < botTotal; i++) {
-      let bName = C.BOT_NAMES[i % C.BOT_NAMES.length];
-      if (usedNames.has(bName)) bName += '-' + (i + 1);
-      usedNames.add(bName);
-
-      // In Duos solo/host with bots, give the player 1 dedicated partner bot (same team/color)
-      // so you can test the Chainsaw Link immediately!
-      let colorIdx = (opts.colorIdx + 1 + Math.floor(i / 2)) % C.COLORS.length;
-      let isPartner = false;
-      if (opts.mode === 'duos' && !partnerSpawned && !opts.isMultiplayerRoom) {
-        colorIdx = opts.colorIdx;
-        isPartner = true;
-        bName = 'Напарник';
-        partnerSpawned = true;
-      }
-
-      P.createPlayer(world, {
+    const used = new Set([opts.name]);
+    for (let i = 0; i < opts.botCount; i++) {
+      let bn = C.BOT_NAMES[i % C.BOT_NAMES.length];
+      if (used.has(bn)) bn += '-' + (i + 1);
+      used.add(bn);
+      Combat.createPlayer(match, {
         id: 'bot_' + i,
-        name: bName,
-        colorIdx,
-        isBot: true,
-        isPartner
+        name: bn,
+        colorIdx: (opts.colorIdx + 1 + i) % C.COLORS.length,
+        isBot: true
       });
     }
+
+    Combat.startRound(match);
+    renderedDraftRound = -1;
+    localPickedCardIdx = -1;
   }
 
   function startSolo(opts) {
     Net.disconnect();
     hideRoomBanner();
-    spawnMatchWorld({ ...opts, isMultiplayerRoom: false });
+    spawnMatch(opts);
     enterGameUI();
-    showBanner(opts.mode === 'duos' ? '⚡ Зацепи напарника (ЛКМ) для ЦЕПНОЙ ПИЛЫ!' : '🚀 Цепляй астероиды и швыряй врагов в шипы!', true);
   }
 
   function startHostRoom(opts, onStatus) {
     onStatus && onStatus('Создаём P2P-комнату...', false);
-    spawnMatchWorld({ ...opts, isMultiplayerRoom: true });
+    spawnMatch(opts);
 
     Net.createRoom({
       onHostReady: (code) => {
@@ -173,40 +176,50 @@ TIO.Game = (() => {
       },
       onClientJoin: (peerId, hello) => {
         const pid = 'cli_' + peerId.slice(-6);
-        const p = P.createPlayer(world, {
+        const p = Combat.createPlayer(match, {
           id: pid,
           name: (hello.name || 'Друг').slice(0, 14),
           colorIdx: typeof hello.colorIdx === 'number' ? hello.colorIdx : Math.floor(Math.random() * C.COLORS.length),
           isBot: false
         });
-        addKillFeed(`🛰️ ${p.name} вошёл на арену!`, '');
+        // Spawn new friend immediately if in countdown or early fight, otherwise ghost until next round
+        if (match.phase === 'countdown' || (match.phase === 'fight' && match.roundTime < 10)) {
+          const ang = Math.random() * Math.PI * 2;
+          p.x = Math.cos(ang) * 460;
+          p.y = Math.sin(ang) * 460;
+          p.alive = true;
+          p.isGhost = false;
+        } else {
+          p.alive = false;
+          p.isGhost = match.ghostsEnabled;
+        }
+        addKillFeed(`⚔️ ${p.name} вошёл на остров!`, 'rune');
         return {
           playerId: pid,
-          mode: world.mode,
-          asteroids: world.asteroids
+          targetWins: match.targetWins,
+          ghostsEnabled: match.ghostsEnabled
         };
       },
       onClientInput: (playerId, inp) => {
-        const p = P.findPlayer(world, playerId);
+        const p = Combat.findPlayer(match, playerId);
         if (p && inp) p.input = inp;
       },
+      onClientPickCard: (playerId, cardIndex) => {
+        Combat.applyDraftChoice(match, playerId, cardIndex);
+      },
       onClientLeave: (playerId) => {
-        const idx = world.players.findIndex(p => p.id === playerId);
+        const idx = match.players.findIndex(p => p.id === playerId);
         if (idx >= 0) {
-          addKillFeed(`👋 ${world.players[idx].name} покинул арену`, '');
-          world.players.splice(idx, 1);
+          addKillFeed(`👋 ${match.players[idx].name} покинул остров`, '');
+          match.players.splice(idx, 1);
         }
       },
       onPlayersChanged: (count) => {
-        humanCount = count;
         if (dom.roomPlayersCount) dom.roomPlayersCount.textContent = `Игроков: ${count}`;
       },
       onError: (msg) => {
-        if (isMenu) {
-          onStatus && onStatus(msg, true);
-        } else {
-          showBanner(msg, false);
-        }
+        if (isMenu) onStatus && onStatus(msg, true);
+        else showBanner(msg, false);
       }
     });
   }
@@ -215,160 +228,169 @@ TIO.Game = (() => {
     onStatus && onStatus(`Подключаемся к комнате ${code}...`, false);
     Net.joinRoom(code, { name: opts.name, colorIdx: opts.colorIdx }, {
       onWelcome: (welcome, cleanCode) => {
-        world = P.createWorld(welcome.mode || 'duos');
-        world.asteroids = welcome.asteroids || world.asteroids;
-        world.players = [];
+        match = Combat.createMatch({
+          targetWins: welcome.targetWins || 3,
+          ghostsEnabled: welcome.ghostsEnabled !== false
+        });
+        match.players = [];
         localPlayerId = welcome.playerId;
+        renderedDraftRound = -1;
+        localPickedCardIdx = -1;
         onStatus && onStatus('', false);
         enterGameUI();
         showRoomBanner('ИГРОК', cleanCode, 2);
         showBanner(`✅ Подключено к комнате ${cleanCode}!`, true);
       },
-      onSnapshot: (snap) => {
-        applySnapshot(snap);
-      },
-      onRemoteEvents: (list) => {
-        handleWorldEvents(list);
-      },
+      onSnapshot: (snap) => applySnapshot(snap),
+      onRemoteEvents: (list) => handleEvents(list),
       onDisconnected: (msg) => {
         returnToMenu();
         onStatus && onStatus(msg, true);
       },
-      onError: (msg) => {
-        onStatus && onStatus(msg, true);
-      }
+      onError: (msg) => onStatus && onStatus(msg, true)
     });
   }
 
   function applySnapshot(snap) {
-    if (!world || !snap) return;
-    world.time = snap.t;
-    world.arenaRadius = snap.r;
-    world.roundOver = !!snap.ro;
-    world.winnerText = snap.wt || '';
-    if (snap.hm && dom.roomPlayersCount) {
-      dom.roomPlayersCount.textContent = `Игроков: ${snap.hm}`;
-    }
+    if (!match || !snap) return;
+    match.time = snap.t;
+    match.roundTime = snap.rt;
+    match.round = snap.rd;
+    match.targetWins = snap.tw;
+    match.phase = snap.ph;
+    match.phaseTimer = snap.pt;
+    match.lastRoundWinnerName = snap.lw || '';
+    match.matchWinnerName = snap.mw || '';
+    if (snap.hm && dom.roomPlayersCount) dom.roomPlayersCount.textContent = `Игроков: ${snap.hm}`;
 
-    // Update spikes & orbs
-    if (snap.s && snap.s.length === world.spikes.length) {
-      for (let i = 0; i < snap.s.length; i++) {
-        world.spikes[i].x = snap.s[i][0];
-        world.spikes[i].y = snap.s[i][1];
-        world.spikes[i].spin = snap.s[i][2];
+    // Arena
+    const ar = snap.ar;
+    if (ar) {
+      match.arena.x = ar.x;
+      match.arena.y = ar.y;
+      match.arena.radius = ar.r;
+      match.arena.collapseX = ar.cx;
+      match.arena.collapseY = ar.cy;
+      match.arena.collapsing = !!ar.cl;
+      match.arena.obelisk.timer = ar.ot;
+
+      if (ar.pl) {
+        if (match.arena.pillars.length !== ar.pl.length) {
+          match.arena.pillars = ar.pl.map((x, idx) => ({ id: 'p' + idx, x: x[0], y: x[1], r: x[2], hp: x[3], maxHp: 3, alive: !!x[4] }));
+        } else {
+          ar.pl.forEach((x, idx) => {
+            const pl = match.arena.pillars[idx];
+            pl.x = x[0]; pl.y = x[1]; pl.r = x[2]; pl.hp = x[3]; pl.alive = !!x[4];
+          });
+        }
+      }
+      if (ar.jp) {
+        ar.jp.forEach((fl, idx) => { if (match.arena.jumpPads[idx]) match.arena.jumpPads[idx].flash = fl; });
+      }
+      if (ar.rn) {
+        match.arena.runes = ar.rn.map((x, idx) => ({ id: 'r' + idx, kind: x[0], x: x[1], y: x[2], r: 18, pulse: match.time * 4 + idx }));
       }
     }
-    if (snap.o && snap.o.length === world.orbs.length) {
-      for (let i = 0; i < snap.o.length; i++) {
-        world.orbs[i].x = snap.o[i][0];
-        world.orbs[i].y = snap.o[i][1];
-      }
-    }
 
-    // Reconcile players smoothly
+    // Projectiles, bombs, mines, effects
+    match.projectiles = (snap.pr || []).map(x => ({
+      kind: x[0], x: x[1], y: x[2], vx: x[3], vy: x[4], r: x[5], color: x[6], reflected: !!x[7]
+    }));
+    match.gravBombs = (snap.gb || []).map(x => ({
+      x: x[0], y: x[1], timer: x[2], maxTimer: 1.15, pullRadius: x[3]
+    }));
+    match.mines = (snap.mn || []).map(x => ({
+      x: x[0], y: x[1], color: x[2], armTimer: x[3] ? 0 : 0.3
+    }));
+    match.effects = snap.ef || [];
+
+    // Players
     const seen = new Set();
     for (const sp of snap.p) {
       seen.add(sp.id);
-      let p = P.findPlayer(world, sp.id);
+      let p = Combat.findPlayer(match, sp.id);
       if (!p) {
-        p = {
-          id: sp.id,
-          name: sp.n,
-          colorIdx: sp.c,
-          teamId: sp.tm,
-          isBot: !!sp.b,
-          x: sp.x,
-          y: sp.y,
-          vx: sp.vx,
-          vy: sp.vy,
-          angle: sp.a,
-          r: C.PLAYER_RADIUS,
-          alive: !!sp.al,
-          respawnTimer: sp.rt,
-          shieldTimer: sp.sh,
-          boostCd: sp.bc,
-          outTimer: sp.ot,
-          score: sp.sc,
-          kills: sp.k,
-          streak: sp.st,
-          slingshotFlash: sp.sf,
-          deathReason: sp.dr,
-          tether: null,
-          trail: []
-        };
-        world.players.push(p);
-      } else {
-        p.name = sp.n;
-        p.colorIdx = sp.c;
-        p.teamId = sp.tm;
-        // Smooth snap if close, teleport if respawned
-        const jump = P.hypot(sp.x - p.x, sp.y - p.y);
-        if (jump > 260 || (!p.alive && sp.al)) {
-          p.x = sp.x;
-          p.y = sp.y;
-          p.trail = [];
-        } else {
-          p.x += (sp.x - p.x) * 0.55;
-          p.y += (sp.y - p.y) * 0.55;
-        }
-        p.vx = sp.vx;
-        p.vy = sp.vy;
-        p.angle = sp.a;
-        p.alive = !!sp.al;
-        p.respawnTimer = sp.rt;
-        p.shieldTimer = sp.sh;
-        p.boostCd = sp.bc;
-        p.outTimer = sp.ot;
-        p.score = sp.sc;
-        p.kills = sp.k;
-        p.streak = sp.st;
-        p.slingshotFlash = sp.sf;
-        p.deathReason = sp.dr;
+        p = Combat.createPlayer(match, { id: sp.id, name: sp.n, colorIdx: sp.c, isBot: !!sp.b });
       }
+      p.name = sp.n;
+      p.colorIdx = sp.c;
+      p.wins = sp.w;
+      p.totalKills = sp.k;
+      const jump = Combat.hypot(sp.x - p.x, sp.y - p.y);
+      if (jump > 260 || (!p.alive && sp.al)) {
+        p.x = sp.x; p.y = sp.y; p.trail = [];
+      } else {
+        p.x += (sp.x - p.x) * 0.58;
+        p.y += (sp.y - p.y) * 0.58;
+      }
+      p.vx = sp.vx; p.vy = sp.vy; p.angle = sp.a;
+      p.alive = !!sp.al; p.isGhost = !!sp.gh;
+      p.instability = sp.in; p.lavaTimer = sp.lv;
+      p.mirrorTimer = sp.mr; p.overdriveTimer = sp.od;
+      p.lmbCd = sp.lc; p.rmbCd = sp.rc; p.eCd = sp.ec;
+      p.dashCharges = sp.dc; p.dashRecharge = sp.dr; p.ghostGustCd = sp.gc;
+      p.rmbSkill = sp.rs; p.eSkill = sp.es; p.passives = sp.ps || p.passives;
+      p.draftPicked = !!sp.dp; p.hasComeback = !!sp.cb;
 
-      p.tether = sp.th ? {
-        state: sp.th.s,
-        tipX: sp.th.tx,
-        tipY: sp.th.ty,
-        targetType: sp.th.tt,
-        targetId: sp.th.ti,
-        tension: sp.th.tn,
-        chainsawCharge: sp.th.cc,
-        isChainsaw: !!sp.th.cs
-      } : null;
+      if (sp.ch && sp.ch.length > 0) {
+        p.draftChoices = sp.ch.map(cid => C.CARDS.find(c => c.id === cid)).filter(Boolean);
+      } else {
+        p.draftChoices = [];
+      }
     }
-
-    // Remove departed players
-    world.players = world.players.filter(p => seen.has(p.id));
+    match.players = match.players.filter(p => seen.has(p.id));
   }
 
-  function restartRound() {
-    if (Net.getRole() === 'client') return;
-    world.roundOver = false;
-    world.winnerText = '';
-    world.time = 0;
-    world.arenaRadius = C.ARENA_RADIUS;
-    for (const p of world.players) {
-      P.respawnPlayer(world, p);
+  function pickDraftCard(idx) {
+    if (!match || match.phase !== 'draft') return;
+    const lp = Combat.findPlayer(match, localPlayerId);
+    if (!lp || lp.draftPicked || localPickedCardIdx >= 0) return;
+
+    localPickedCardIdx = idx;
+    A.playCardPick();
+
+    if (Net.getRole() === 'client') {
+      Net.sendPickCard(idx);
+    } else {
+      Combat.applyDraftChoice(match, localPlayerId, idx);
     }
-    showBanner('🔄 НОВЫЙ РАУНД!', true);
+
+    // Highlight selected card immediately
+    const cards = dom.draftCards.querySelectorAll('.draft-card');
+    cards.forEach((el, i) => {
+      el.classList.toggle('picked', i === idx);
+      el.classList.toggle('dimmed', i !== idx);
+    });
+    dom.draftWaitMsg.classList.remove('hidden');
+  }
+
+  function rematch() {
+    if (Net.getRole() === 'client') return;
+    Combat.resetMatch(match);
+    renderedDraftRound = -1;
+    localPickedCardIdx = -1;
+    dom.victoryOverlay.classList.remove('visible');
+    dom.killFeed.innerHTML = '';
   }
 
   function enterGameUI() {
     isMenu = false;
     dom.menuOverlay.classList.remove('visible');
+    dom.victoryOverlay.classList.remove('visible');
+    dom.draftOverlay.classList.remove('visible');
     dom.hud.classList.remove('hidden');
     dom.killFeed.innerHTML = '';
     dom.bannerStack.innerHTML = '';
-    dom.deathBanner.classList.add('hidden');
   }
 
   function returnToMenu() {
     Net.disconnect();
     hideRoomBanner();
     dom.hud.classList.add('hidden');
+    dom.draftOverlay.classList.remove('visible');
+    dom.victoryOverlay.classList.remove('visible');
     dom.menuOverlay.classList.add('visible');
-    startAttractWorld();
+    startAttractMatch();
   }
 
   function showRoomBanner(roleText, code, count) {
@@ -395,188 +417,296 @@ TIO.Game = (() => {
       moveY,
       aimX: aim.x,
       aimY: aim.y,
-      fire: mouse.left,
-      reel: mouse.right || !!keys.KeyE,
-      boost: !!keys.Space || !!keys.ShiftLeft || !!keys.ShiftRight
+      lmb: mouse.left,
+      rmb: mouse.right,
+      dash: !!keys.Space || !!keys.ShiftLeft,
+      skillE: !!keys.KeyE || !!keys.KeyQ
     };
   }
 
-  function handleWorldEvents(events) {
+  function handleEvents(events) {
     if (!events || events.length === 0) return;
     const me = localPlayerId;
 
     for (const ev of events) {
-      if (ev.type === 'harpoon_fire' && ev.playerId === me) {
-        A.playHarpoonFire();
-      } else if (ev.type === 'latch') {
-        if (ev.playerId === me) A.playLatch(ev.targetType === 'player');
-        R.spawnParticles(ev.x, ev.y, ev.targetType === 'player' ? '#fde047' : '#67e8f9', 8, 60, 210, 2, 4, 0.3);
-      } else if (ev.type === 'release' && ev.playerId === me) {
-        A.playRelease(ev.fast);
-      } else if (ev.type === 'slingshot') {
-        R.spawnParticles(ev.x, ev.y, '#fde047', 14, 90, 260, 2.5, 5, 0.4);
-        if (ev.playerId === me) {
-          R.addFloatText(ev.x, ev.y - 28, '🌀 ПРАЩА!', '#67e8f9', 18);
-          R.addShake(4);
-        }
-      } else if (ev.type === 'boost') {
-        if (ev.playerId === me) A.playBoost();
-        R.spawnParticles(ev.x, ev.y, '#38bdf8', 12, 80, 280, 2.5, 5.5, 0.35);
-      } else if (ev.type === 'orb') {
-        if (ev.playerId === me) {
-          A.playOrb();
-          R.addFloatText(ev.x, ev.y - 16, `+${C.ORB_SCORE}`, '#6ee7b7', 15);
-        }
-        R.spawnParticles(ev.x, ev.y, '#34d399', 10, 50, 170, 2, 4.5, 0.35);
-      } else if (ev.type === 'bump') {
-        if (ev.intensity > 0.25 && !isMenu) A.playBump(ev.intensity);
-        R.spawnParticles(ev.x, ev.y, '#e2e8f0', 6, 40, 150, 1.5, 3.5, 0.25);
-      } else if (ev.type === 'chainsaw_ignite') {
-        if (ev.playerId === me || ev.partnerId === me) {
-          A.playChainsawIgnite();
-          showBanner('⚡ ЦЕПНАЯ ПИЛА АКТИВНА!', false);
-        }
-        R.spawnParticles(ev.x, ev.y, '#fde047', 16, 80, 240, 2.5, 5, 0.4);
-      } else if (ev.type === 'kill') {
-        const involvesMe = ev.victimId === me || ev.primaryId === me || ev.secondaryId === me;
+      if (ev.type === 'bolt_fire') {
+        if (!isMenu && ev.playerId === me) A.playBolt();
+      } else if (ev.type === 'dash') {
+        if (!isMenu && ev.playerId === me) A.playDash();
+        R.spawnParticles(ev.x, ev.y, '#67e8f9', 10, 60, 210, 2, 4.5, 0.28);
+      } else if (ev.type === 'skill_wave') {
+        if (!isMenu) A.playWave();
+        R.addShake(4);
+      } else if (ev.type === 'skill_mirror') {
+        if (!isMenu && ev.playerId === me) A.playMirror();
+      } else if (ev.type === 'reflect') {
         if (!isMenu) {
-          if (involvesMe) {
-            A.playKill(ev.cause);
-            R.addShake(ev.cause === 'chainsaw' ? 16 : 11);
-            hitstop = ev.cause === 'chainsaw' ? C.HITSTOP_CHAINSAW : C.HITSTOP_KILL;
-          } else {
-            R.addShake(4);
-          }
+          A.playReflect();
+          R.addShake(10);
+          hitstop = C.HITSTOP_REFLECT;
         }
-        R.spawnParticles(ev.x, ev.y, ev.victimColor || '#f43f5e', 28, 90, 420, 3, 7, 0.65);
-        R.spawnParticles(ev.x, ev.y, '#fde047', 16, 120, 360, 2, 5, 0.45);
-
-        if (ev.cause === 'chainsaw') {
-          R.addFloatText(ev.x, ev.y - 26, '⚡ РАСПИЛЕН!', '#fde047', 22);
-          if (ev.primaryId === me || ev.secondaryId === me) {
-            showBanner('⚡ ЦЕПНАЯ ПИЛА +250!', false);
-          }
-        } else if (ev.primaryId === me) {
-          R.addFloatText(ev.x, ev.y - 24, `+${C.KILL_SCORE}`, '#67e8f9', 20);
-          if (ev.cause === 'spike') showBanner('💥 ШВЫРНУЛ В ШИПЫ!', true);
-          if (ev.cause === 'void') showBanner('🌌 ВЫКИНУЛ ЗА КРАЙ!', true);
+        R.spawnParticles(ev.x, ev.y, '#fde047', 18, 90, 320, 2.5, 5.5, 0.4);
+        R.addFloatText(ev.x, ev.y - 26, '🪞 ОТРАЖЕНО ×2!', '#fde047', 20);
+      } else if (ev.type === 'skill_swap_cast') {
+        if (!isMenu && ev.playerId === me) A.playSwap();
+      } else if (ev.type === 'swap_hit') {
+        if (!isMenu) {
+          A.playSwap();
+          R.addShake(8);
         }
-
-        if (!isMenu && ev.text) {
+        R.spawnParticles(ev.x, ev.y, '#e879f9', 20, 80, 280, 2.5, 5, 0.45);
+        R.addFloatText(ev.x, ev.y - 26, '🔄 ОБМЕН!', '#e879f9', 20);
+      } else if (ev.type === 'skill_hook') {
+        if (!isMenu && ev.playerId === me) A.playHook();
+      } else if (ev.type === 'skill_grav') {
+        if (!isMenu && ev.playerId === me) A.playGravThrow();
+      } else if (ev.type === 'skill_blink') {
+        if (!isMenu && ev.playerId === me) A.playBlink();
+        R.spawnParticles(ev.ox, ev.oy, '#fde047', 12, 50, 180, 2, 4, 0.3);
+        R.spawnParticles(ev.x, ev.y, '#fde047', 12, 50, 180, 2, 4, 0.3);
+      } else if (ev.type === 'explosion') {
+        if (!isMenu) {
+          A.playExplosion();
+          R.addShake(ev.small ? 6 : 12);
+        }
+        R.spawnParticles(ev.x, ev.y, '#fb923c', ev.small ? 14 : 26, 80, 360, 2.5, 6.5, 0.5);
+      } else if (ev.type === 'ricochet') {
+        if (!isMenu) A.playRicochet();
+        R.spawnParticles(ev.x, ev.y, '#67e8f9', 8, 60, 220, 2, 4, 0.25);
+        R.addFloatText(ev.x, ev.y - 16, '+50%', '#67e8f9', 14);
+      } else if (ev.type === 'hit') {
+        if (!isMenu && (ev.victimId === me || ev.attackerId === me)) {
+          A.playHit(ev.heavy);
+          R.addShake(ev.heavy ? 8 : 4);
+        }
+        R.spawnParticles(ev.x, ev.y, ev.heavy ? '#fb923c' : '#fde047', ev.heavy ? 16 : 9, 70, 290, 2, 5, 0.35);
+      } else if (ev.type === 'jump_pad') {
+        if (!isMenu) A.playJumpPad();
+        R.spawnParticles(ev.x, ev.y, '#22d3ee', 16, 80, 260, 2.5, 5, 0.4);
+      } else if (ev.type === 'pillar_crack') {
+        R.spawnParticles(ev.x, ev.y, '#94a3b8', 9, 50, 180, 2, 4.5, 0.35);
+      } else if (ev.type === 'pillar_break') {
+        if (!isMenu) {
+          A.playPillarBreak();
+          R.addShake(11);
+        }
+        R.spawnParticles(ev.x, ev.y, '#94a3b8', 24, 90, 340, 3, 8, 0.6);
+        R.spawnParticles(ev.x, ev.y, '#fb923c', 12, 60, 220, 2, 5, 0.45);
+      } else if (ev.type === 'rune_spawn') {
+        if (!isMenu) {
+          A.playRune();
+          showBanner(ev.kind === 'overdrive' ? '🔥 В ЦЕНТРЕ ПОЯВИЛАСЬ РУНА СИЛЫ!' : '❄️ В ЦЕНТРЕ ПОЯВИЛСЯ КРИСТАЛЛ ОХЛАЖДЕНИЯ!', true);
+        }
+      } else if (ev.type === 'rune_pickup') {
+        if (!isMenu) {
+          A.playRune();
+          addKillFeed(`${ev.kind === 'overdrive' ? '🔥' : '❄️'} ${ev.name} забрал руну Обелиска!`, 'rune');
+        }
+        R.spawnParticles(ev.x, ev.y, ev.kind === 'overdrive' ? '#fb923c' : '#22d3ee', 20, 70, 260, 2.5, 5.5, 0.45);
+      } else if (ev.type === 'collapse_start' && !isMenu) {
+        showBanner('🌋 ОСТРОВ НАЧАЛ ОБРУШАТЬСЯ!', false);
+        R.addShake(10);
+      } else if (ev.type === 'ghost_gust') {
+        if (!isMenu) A.playGhostGust();
+        R.spawnParticles(ev.x, ev.y, '#d8b4fe', 14, 60, 220, 2, 4.5, 0.4);
+      } else if (ev.type === 'kill') {
+        if (!isMenu) {
+          A.playKill();
+          R.addShake(15);
+          hitstop = C.HITSTOP_KILL;
           addKillFeed(ev.text, ev.cause);
         }
-      } else if (ev.type === 'round_over' && !isMenu) {
-        showBanner(ev.text, false);
+        R.spawnParticles(ev.x, ev.y, ev.color || '#fb923c', 32, 100, 440, 3, 7.5, 0.7);
+        R.spawnParticles(ev.x, ev.y, '#fde047', 18, 120, 360, 2, 5, 0.5);
+        R.addFloatText(ev.x, ev.y - 26, ev.cause === 'slam' ? '🧱 ПРОЛОМ!' : '🌋 В ЛАВУ!', '#fda4af', 22);
+      } else if (ev.type === 'round_win' && !isMenu) {
+        A.playRoundWin();
+        showBanner(ev.winnerId ? `🏆 РАУНД ЗАБРАЛ: ${ev.winnerName}!` : '💥 НИЧЬЯ В РАУНДЕ!', false);
+      } else if (ev.type === 'match_over' && !isMenu) {
+        A.playRoundWin();
       }
     }
   }
 
-  function addKillFeed(text, cause) {
+  function addKillFeed(text, cls) {
     const el = document.createElement('div');
-    el.className = 'kf-item ' + (cause || '');
+    el.className = 'kf-item ' + (cls || '');
     el.textContent = text;
     dom.killFeed.prepend(el);
-    while (dom.killFeed.children.length > 5) {
-      dom.killFeed.lastChild.remove();
-    }
-    setTimeout(() => {
-      if (el.parentNode) el.remove();
-    }, 5200);
+    while (dom.killFeed.children.length > 5) dom.killFeed.lastChild.remove();
+    setTimeout(() => { if (el.parentNode) el.remove(); }, 5500);
   }
 
-  function showBanner(text, cyan) {
+  function showBanner(text, violet) {
     const el = document.createElement('div');
-    el.className = 'combo-banner' + (cyan ? ' cyan' : '');
+    el.className = 'combo-banner' + (violet ? ' violet' : '');
     el.textContent = text;
     dom.bannerStack.appendChild(el);
-    while (dom.bannerStack.children.length > 2) {
-      dom.bannerStack.firstChild.remove();
+    while (dom.bannerStack.children.length > 2) dom.bannerStack.firstChild.remove();
+    setTimeout(() => { if (el.parentNode) el.remove(); }, 2600);
+  }
+
+  function renderDraftOverlay(localPlayer) {
+    if (!localPlayer || !localPlayer.draftChoices || localPlayer.draftChoices.length === 0) return;
+
+    if (renderedDraftRound !== match.round) {
+      renderedDraftRound = match.round;
+      localPickedCardIdx = -1;
+
+      dom.draftComebackBadge.classList.toggle('hidden', !localPlayer.hasComeback);
+      dom.draftWaitMsg.classList.add('hidden');
+      dom.draftCards.innerHTML = '';
+
+      localPlayer.draftChoices.forEach((card, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `draft-card rarity-${card.rarity}`;
+        btn.innerHTML = `
+          <span class="card-hotkey">${idx + 1}</span>
+          <span class="card-rarity">${C.RARITY_LABEL[card.rarity] || card.rarity}</span>
+          <div class="card-icon">${card.icon}</div>
+          <div class="card-title">${card.title}</div>
+          <span class="card-slot-tag">${card.slotTag}</span>
+          <p class="card-desc">${card.desc}</p>
+        `;
+        btn.addEventListener('click', () => pickDraftCard(idx));
+        dom.draftCards.appendChild(btn);
+      });
     }
-    setTimeout(() => {
-      if (el.parentNode) el.remove();
-    }, 2400);
+
+    const pct = Math.max(0, Math.min(100, (match.phaseTimer / C.DRAFT_TIME) * 100));
+    dom.draftTimerFill.style.width = pct + '%';
+    dom.draftTimerText.textContent = Math.max(0, match.phaseTimer).toFixed(1) + 'с';
   }
 
   function updateHUD(localPlayer) {
-    if (isMenu || !world) return;
+    if (isMenu || !match) return;
 
-    if (localPlayer) {
-      dom.hudKills.textContent = localPlayer.kills;
-      dom.hudStreak.textContent = localPlayer.streak;
-      dom.hudScore.textContent = localPlayer.score;
+    dom.hudRoundNum.textContent = `РАУНД ${match.round}`;
+    dom.hudTargetWins.textContent = `ДО ${match.targetWins} ПОБЕД`;
 
-      // Boost bar
-      const boostPct = Math.max(0, Math.min(100, (1 - localPlayer.boostCd / C.BOOST_COOLDOWN) * 100));
-      dom.boostFill.style.width = boostPct + '%';
-
-      // Tether status chip
-      const t = localPlayer.tether;
-      // Check if an ally is tethered to us with active chainsaw!
-      let partnerChainsaw = false;
-      for (const other of world.players) {
-        if (other.alive && other.tether && other.tether.isChainsaw && other.tether.targetId === localPlayer.id) {
-          partnerChainsaw = true;
-          break;
-        }
-      }
-
-      if ((t && t.isChainsaw) || partnerChainsaw) {
-        dom.tetherChip.textContent = '⚡ ЦЕПНАЯ ПИЛА АКТИВНА — РЕЖЬ ВРАГОВ!';
-        dom.tetherChip.className = 'tether-chip chainsaw';
-      } else if (t && t.state === 'latched') {
-        if (t.targetType === 'asteroid') {
-          dom.tetherChip.textContent = '🌀 ОРБИТА • Отпусти ЛКМ для пращи • ПКМ подтянуть';
-        } else {
-          dom.tetherChip.textContent = '🪝 ЗАЦЕПЛЕН ИГРОК • Рывок [ПРОБЕЛ] чтобы швырнуть!';
-        }
-        dom.tetherChip.className = 'tether-chip latched';
-      } else {
-        dom.tetherChip.textContent = 'ГАРПУН ГОТОВ • Зажми ЛКМ';
-        dom.tetherChip.className = 'tether-chip';
-      }
-
-      // Death / Round Over overlay
-      if (world.roundOver) {
-        dom.deathBanner.classList.remove('hidden');
-        dom.deathBanner.classList.add('victory');
-        dom.deathTitle.textContent = 'РАУНД ЗАВЕРШЁН';
-        dom.deathReason.textContent = world.winnerText;
-        dom.respawnTimer.textContent = Net.getRole() === 'client' ? 'Ожидаем хоста...' : '';
-        dom.btnRestartRound.classList.toggle('hidden', Net.getRole() === 'client');
-      } else if (!localPlayer.alive) {
-        dom.deathBanner.classList.remove('hidden', 'victory');
-        dom.deathTitle.textContent = 'ВЫ УНИЧТОЖЕНЫ';
-        dom.deathReason.textContent = localPlayer.deathReason || 'Погиб в космосе';
-        dom.respawnTimer.textContent = world.mode === 'royale'
-          ? 'Режим Выживания — наблюдаем за раундом...'
-          : `Возрождение через ${Math.max(0, localPlayer.respawnTimer).toFixed(1)}с...`;
-        dom.btnRestartRound.classList.add('hidden');
-      } else {
-        dom.deathBanner.classList.add('hidden');
-      }
-    }
-
-    // Royale zone badge
-    if (world.mode === 'royale') {
-      dom.modeBadge.classList.remove('hidden');
-      const pct = Math.round((world.arenaRadius / C.ARENA_RADIUS) * 100);
-      const aliveCount = world.players.filter(p => p.alive).length;
-      dom.modeBadge.textContent = `💀 ВЫЖИВАНИЕ • Живых: ${aliveCount} • Зона: ${pct}%`;
+    // Phase & Countdown banner
+    if (match.phase === 'countdown') {
+      dom.centerAnnounce.classList.remove('hidden');
+      const sec = Math.ceil(match.phaseTimer);
+      dom.centerAnnounce.textContent = sec > 0 ? String(sec) : 'БОЙ!';
+    } else if (match.phase === 'round_end') {
+      dom.centerAnnounce.classList.remove('hidden');
+      dom.centerAnnounce.textContent = match.lastRoundWinnerName
+        ? `🏆 ${match.lastRoundWinnerName}`
+        : '💥 НИЧЬЯ!';
     } else {
-      dom.modeBadge.classList.add('hidden');
+      dom.centerAnnounce.classList.add('hidden');
     }
 
-    // Leaderboard
-    const sorted = [...world.players].sort((a, b) => b.score - a.score || b.kills - a.kills).slice(0, 6);
-    dom.leaderboardList.innerHTML = sorted.map((p, idx) => {
+    // Draft overlay visibility
+    if (match.phase === 'draft') {
+      dom.draftOverlay.classList.add('visible');
+      renderDraftOverlay(localPlayer);
+    } else {
+      dom.draftOverlay.classList.remove('visible');
+    }
+
+    // Victory overlay visibility
+    if (match.phase === 'match_over') {
+      if (!dom.victoryOverlay.classList.contains('visible')) {
+        dom.victoryOverlay.classList.add('visible');
+        dom.victoryTitle.textContent = `👑 ЧЕМПИОН: ${match.matchWinnerName}!`;
+        dom.victorySub.textContent = `Забрал ${match.targetWins} побед на острове RiftBrawl`;
+        const sorted = [...match.players].sort((a, b) => b.wins - a.wins || b.totalKills - a.totalKills);
+        dom.victoryStandings.innerHTML = sorted.map((p, i) => `
+          <div class="vs-row">
+            <span>${i + 1}. ${escapeHtml(p.name)}</span>
+            <span>🏆 ${p.wins} • 💀 ${p.totalKills}</span>
+          </div>
+        `).join('');
+        dom.btnRematch.classList.toggle('hidden', Net.getRole() === 'client');
+      }
+    } else {
+      dom.victoryOverlay.classList.remove('visible');
+    }
+
+    // Arena collapse status badge
+    if (match.arena.collapsing) {
+      dom.phaseBadge.classList.add('danger');
+      const pct = Math.round((match.arena.radius / C.ISLAND_RADIUS) * 100);
+      dom.phaseBadge.textContent = `🌋 ОСТРОВ РУШИТСЯ! Безопасная зона: ${pct}%`;
+    } else {
+      dom.phaseBadge.classList.remove('danger');
+      const rem = Math.max(0, Math.ceil(C.COLLAPSE_DELAY - match.roundTime));
+      dom.phaseBadge.textContent = `ОСТРОВ СТАБИЛЕН • ОБРУШЕНИЕ ЧЕРЕЗ ${rem}с`;
+    }
+
+    // Scoreboard
+    const sorted = [...match.players].sort((a, b) => b.wins - a.wins || (b.alive ? 1 : 0) - (a.alive ? 1 : 0));
+    dom.scoreboardList.innerHTML = sorted.map(p => {
       const col = C.COLORS[p.colorIdx].hex;
       const isMe = p.id === localPlayerId;
-      const crown = idx === 0 && p.score > 0 ? '👑 ' : `${idx + 1}. `;
-      return `<div class="lb-row ${isMe ? 'me' : ''}">
-        <span class="lb-name"><span class="lb-dot" style="background:${col}"></span>${crown}${escapeHtml(p.name)}</span>
-        <span class="lb-score">${p.score}</span>
+      let pips = '';
+      for (let i = 0; i < match.targetWins; i++) {
+        pips += `<span class="pip ${i < p.wins ? 'won' : ''}"></span>`;
+      }
+      const statusIcon = p.alive ? '' : (p.isGhost ? ' 👻' : ' ☠️');
+      return `<div class="sb-row ${isMe ? 'me' : ''} ${p.alive ? '' : 'dead'}">
+        <span class="sb-name"><span class="sb-dot" style="background:${col}"></span>${escapeHtml(p.name)}${statusIcon}</span>
+        <span class="sb-pips">${pips}</span>
       </div>`;
     }).join('');
+
+    // Local Player Combat Dock
+    if (localPlayer) {
+      dom.ghostBanner.classList.toggle('hidden', !localPlayer.isGhost);
+
+      const inst = Math.round(localPlayer.instability);
+      dom.instValue.textContent = `${inst}%`;
+      dom.instValue.style.color = inst < 45 ? '#e2e8f0' : inst < 95 ? '#fde047' : inst < 145 ? '#fb923c' : '#fb7185';
+      dom.instFill.style.width = Math.min(100, (inst / 200) * 100) + '%';
+
+      // Passive chips
+      let pHtml = '';
+      for (const key in localPlayer.passives) {
+        const cnt = localPlayer.passives[key];
+        if (cnt > 0 && PASSIVE_META[key]) {
+          pHtml += `<span class="passive-chip">${PASSIVE_META[key].icon} ${PASSIVE_META[key].name}${cnt > 1 ? ' ×' + cnt : ''}</span>`;
+        }
+      }
+      dom.myPassivesBar.innerHTML = pHtml;
+
+      // Cooldown sweeps
+      const cdM = Math.pow(0.76, localPlayer.passives.haste || 0);
+      setSlotCD(dom.slotLmb, dom.cdLmb, localPlayer.lmbCd, C.BOLT_CD * cdM);
+
+      const rmbSpec = C.SKILLS[localPlayer.rmbSkill] || C.SKILLS.wave;
+      dom.iconRmb.textContent = rmbSpec.icon;
+      dom.nameRmb.textContent = rmbSpec.name;
+      setSlotCD(dom.slotRmb, dom.cdRmb, localPlayer.rmbCd, rmbSpec.cd * cdM);
+
+      const maxDash = 1 + (localPlayer.passives.extraDash || 0);
+      dom.nameSpace.textContent = maxDash > 1 ? `Рывок (${localPlayer.dashCharges})` : 'Рывок';
+      const dashInt = C.DASH_CD * Math.pow(0.8, localPlayer.passives.extraDash || 0) * cdM;
+      const dashRemain = localPlayer.dashCharges > 0 ? 0 : Math.max(0, dashInt - localPlayer.dashRecharge);
+      setSlotCD(dom.slotSpace, dom.cdSpace, dashRemain, dashInt);
+
+      if (localPlayer.eSkill && C.SKILLS[localPlayer.eSkill]) {
+        const eSpec = C.SKILLS[localPlayer.eSkill];
+        dom.slotE.classList.remove('locked');
+        dom.iconE.textContent = eSpec.icon;
+        dom.nameE.textContent = eSpec.name;
+        setSlotCD(dom.slotE, dom.cdE, localPlayer.eCd, eSpec.cd * cdM);
+      } else {
+        dom.slotE.classList.add('locked');
+        dom.slotE.classList.remove('ready');
+        dom.iconE.textContent = '🔒';
+        dom.nameE.textContent = 'Из драфта';
+        dom.cdE.style.transform = 'scaleY(0)';
+      }
+    }
+  }
+
+  function setSlotCD(slotEl, cdEl, remain, maxCd) {
+    const frac = maxCd > 0 ? Math.max(0, Math.min(1, remain / maxCd)) : 0;
+    cdEl.style.transform = `scaleY(${frac})`;
+    slotEl.classList.toggle('ready', frac <= 0.01);
   }
 
   function escapeHtml(s) {
@@ -590,51 +720,49 @@ TIO.Game = (() => {
     if (hitstop > 0) {
       hitstop -= rawDt;
       R.updateEffects(rawDt * 0.35);
-    } else if (world) {
+    } else if (match) {
       const role = Net.getRole();
-      const localPlayer = localPlayerId ? P.findPlayer(world, localPlayerId) : null;
+      const lp = localPlayerId ? Combat.findPlayer(match, localPlayerId) : null;
 
       if (role === 'client') {
-        // Client sends input to host and extrapolates motion lightly between snapshots
-        if (!isMenu) {
-          const inp = readLocalInput();
-          Net.clientTick(rawDt, inp);
-        }
-        for (const p of world.players) {
-          if (!p.alive) continue;
-          p.x += p.vx * rawDt * 0.45;
-          p.y += p.vy * rawDt * 0.45;
+        if (!isMenu) Net.clientTick(rawDt, readLocalInput());
+        // Light client-side extrapolation between 25Hz snapshots
+        for (const p of match.players) {
+          if (!p.alive && !p.isGhost) continue;
+          p.x += p.vx * rawDt * 0.4;
+          p.y += p.vy * rawDt * 0.4;
           p.trail.push({ x: p.x, y: p.y });
-          if (p.trail.length > 14) p.trail.shift();
+          if (p.trail.length > 10) p.trail.shift();
         }
-        for (const a of world.asteroids) a.rot += a.rotSpeed * rawDt;
       } else {
-        // Authoritative simulation (Offline Solo, Menu Attract, or P2P Host)
-        if (!isMenu && localPlayer) {
-          localPlayer.input = readLocalInput();
-        }
-        AI.updateBots(world, rawDt);
-        P.step(world, rawDt);
-        handleWorldEvents(world.events);
+        // Authoritative simulation (Menu Attract, Solo, or P2P Host)
+        if (!isMenu && lp) lp.input = readLocalInput();
+        AI.updateBots(match, rawDt);
+        Combat.step(match, rawDt);
+        handleEvents(match.events);
 
-        if (role === 'host') {
-          Net.hostTick(world, rawDt, world.events);
+        // Keep menu attract fighting forever seamlessly
+        if (isMenu && match.phase === 'round_end') {
+          Combat.startRound(match);
+          match.phase = 'fight';
         }
+
+        if (role === 'host') Net.hostTick(match, rawDt, match.events);
       }
 
-      R.updateCamera(world, localPlayer, rawDt, isMenu);
+      R.updateCamera(match, lp, rawDt, isMenu);
       R.updateEffects(rawDt);
 
       uiAccum += rawDt;
-      if (uiAccum >= 0.08) {
+      if (uiAccum >= 0.07) {
         uiAccum = 0;
-        updateHUD(localPlayer);
+        updateHUD(lp);
       }
     }
 
-    if (world) {
-      const lp = localPlayerId ? P.findPlayer(world, localPlayerId) : null;
-      R.draw(ctx, canvas, world, lp, isMenu);
+    if (match) {
+      const lp = localPlayerId ? Combat.findPlayer(match, localPlayerId) : null;
+      R.draw(ctx, canvas, match, lp, isMenu);
     }
 
     requestAnimationFrame(loop);
@@ -645,7 +773,7 @@ TIO.Game = (() => {
     startSolo,
     startHostRoom,
     joinRemoteRoom,
-    restartRound,
+    rematch,
     returnToMenu,
     toggleMute
   };

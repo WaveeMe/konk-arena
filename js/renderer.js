@@ -1,61 +1,55 @@
-window.TIO = window.TIO || {};
+window.RB = window.RB || {};
 
-TIO.Renderer = (() => {
-  const C = TIO.Config;
+RB.Renderer = (() => {
+  const C = RB.Config;
 
-  const stars = [];
-  for (let i = 0; i < 220; i++) {
-    stars.push({
-      x: (Math.random() - 0.5) * 3800,
-      y: (Math.random() - 0.5) * 3800,
-      r: 0.7 + Math.random() * 1.9,
-      alpha: 0.25 + Math.random() * 0.65,
-      depth: 0.18 + Math.random() * 0.45
+  const embers = [];
+  for (let i = 0; i < 120; i++) {
+    embers.push({
+      x: (Math.random() - 0.5) * 3400,
+      y: (Math.random() - 0.5) * 3400,
+      r: 1.2 + Math.random() * 2.6,
+      sp: 12 + Math.random() * 28,
+      phase: Math.random() * 6.28
     });
   }
 
   const particles = [];
   const floatTexts = [];
-
-  const cam = {
-    x: 0,
-    y: 0,
-    zoom: 1,
-    shake: 0
-  };
+  const cam = { x: 0, y: 0, zoom: 0.88, shake: 0 };
 
   function addShake(amount) {
-    cam.shake = Math.min(26, cam.shake + amount);
+    cam.shake = Math.min(28, cam.shake + amount);
   }
 
-  function spawnParticles(x, y, color, count, speedMin, speedMax, sizeMin, sizeMax, life) {
+  function spawnParticles(x, y, color, count, minSp, maxSp, minR, maxR, life) {
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
-      const sp = speedMin + Math.random() * (speedMax - speedMin);
+      const sp = minSp + Math.random() * (maxSp - minSp);
       particles.push({
         x, y,
         vx: Math.cos(a) * sp,
         vy: Math.sin(a) * sp,
-        r: sizeMin + Math.random() * (sizeMax - sizeMin),
+        r: minR + Math.random() * (maxR - minR),
         color,
-        life: life * (0.65 + Math.random() * 0.55),
+        life: life * (0.65 + Math.random() * 0.5),
         maxLife: life
       });
     }
   }
 
-  function addFloatText(x, y, text, color = '#fde68a', size = 18) {
-    floatTexts.push({ x, y, vy: -58, text, color, size, life: 1.05, maxLife: 1.05 });
+  function addFloatText(x, y, text, color = '#fde047', size = 18) {
+    floatTexts.push({ x, y, vy: -64, text, color, size, life: 1.0, maxLife: 1.0 });
   }
 
   function updateEffects(dt) {
-    cam.shake = Math.max(0, cam.shake - dt * 42);
+    cam.shake = Math.max(0, cam.shake - dt * 44);
     for (let i = particles.length - 1; i >= 0; i--) {
       const pt = particles[i];
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
-      pt.vx *= Math.pow(0.92, dt * 60);
-      pt.vy *= Math.pow(0.92, dt * 60);
+      pt.vx *= Math.pow(0.91, dt * 60);
+      pt.vy *= Math.pow(0.91, dt * 60);
       pt.life -= dt;
       if (pt.life <= 0) particles.splice(i, 1);
     }
@@ -68,43 +62,34 @@ TIO.Renderer = (() => {
   }
 
   function screenToWorld(sx, sy, canvas) {
-    const cx = canvas.width * 0.5;
-    const cy = canvas.height * 0.5;
     return {
-      x: cam.x + (sx - cx) / cam.zoom,
-      y: cam.y + (sy - cy) / cam.zoom
+      x: cam.x + (sx - canvas.width * 0.5) / cam.zoom,
+      y: cam.y + (sy - canvas.height * 0.5) / cam.zoom
     };
   }
 
-  function updateCamera(world, localPlayer, dt, isMenu) {
+  function updateCamera(match, localPlayer, dt, isMenu) {
     if (isMenu) {
-      const t = world.time * 0.14;
-      cam.x += (Math.cos(t) * 320 - cam.x) * Math.min(1, dt * 3);
-      cam.y += (Math.sin(t * 0.8) * 240 - cam.y) * Math.min(1, dt * 3);
-      cam.zoom += (0.76 - cam.zoom) * Math.min(1, dt * 3);
+      const t = match.time * 0.16;
+      cam.x += (Math.cos(t) * 280 - cam.x) * Math.min(1, dt * 3);
+      cam.y += (Math.sin(t * 0.75) * 220 - cam.y) * Math.min(1, dt * 3);
+      cam.zoom += (0.72 - cam.zoom) * Math.min(1, dt * 3);
       return;
     }
 
-    let tx = cam.x;
-    let ty = cam.y;
-    let targetZoom = 0.92;
+    let tx = match.arena.x;
+    let ty = match.arena.y;
+    let targetZoom = 0.86;
 
-    if (localPlayer && localPlayer.alive) {
-      // Lead camera slightly in velocity direction
-      tx = localPlayer.x + localPlayer.vx * 0.14;
-      ty = localPlayer.y + localPlayer.vy * 0.14;
-
+    if (localPlayer && (localPlayer.alive || localPlayer.isGhost)) {
+      tx = localPlayer.x + localPlayer.vx * 0.1;
+      ty = localPlayer.y + localPlayer.vy * 0.1;
       const spd = Math.hypot(localPlayer.vx, localPlayer.vy);
-      targetZoom = 0.94 - Math.min(0.24, spd / 3600);
-
-      // Zoom out a bit more when in Chainsaw mode so both friends fit cleanly
-      if (localPlayer.tether && localPlayer.tether.state === 'latched' && localPlayer.tether.targetType === 'player') {
-        targetZoom -= 0.08;
-      }
-    } else if (world.players.length > 0) {
-      const alive = world.players.find(p => p.alive);
+      targetZoom = (localPlayer.isGhost ? 0.76 : 0.9) - Math.min(0.18, spd / 4200);
+    } else {
+      const alive = match.players.find(p => p.alive);
       if (alive) { tx = alive.x; ty = alive.y; }
-      targetZoom = 0.8;
+      targetZoom = 0.78;
     }
 
     cam.x += (tx - cam.x) * Math.min(1, dt * 7.5);
@@ -112,71 +97,55 @@ TIO.Renderer = (() => {
     cam.zoom += (targetZoom - cam.zoom) * Math.min(1, dt * 4.5);
   }
 
-  function draw(ctx, canvas, world, localPlayer, isMenu) {
+  function draw(ctx, canvas, match, localPlayer, isMenu) {
     const w = canvas.width;
     const h = canvas.height;
 
-    // Background deep-space gradient
-    const bgGrad = ctx.createRadialGradient(w * 0.5, h * 0.45, 40, w * 0.5, h * 0.5, Math.max(w, h) * 0.78);
-    bgGrad.addColorStop(0, '#0c152e');
-    bgGrad.addColorStop(0.55, '#070c1b');
-    bgGrad.addColorStop(1, '#03060f');
-    ctx.fillStyle = bgGrad;
+    // 1. Molten Lava Ocean Backdrop
+    const lavaGrad = ctx.createRadialGradient(w * 0.5, h * 0.5, 40, w * 0.5, h * 0.5, Math.max(w, h) * 0.85);
+    lavaGrad.addColorStop(0, '#3a110c');
+    lavaGrad.addColorStop(0.55, '#200909');
+    lavaGrad.addColorStop(1, '#100408');
+    ctx.fillStyle = lavaGrad;
     ctx.fillRect(0, 0, w, h);
 
-    // Parallax stars in screen space
-    for (const s of stars) {
-      let sx = (s.x - cam.x * s.depth) % w;
-      let sy = (s.y - cam.y * s.depth) % h;
-      if (sx < 0) sx += w;
-      if (sy < 0) sy += h;
-      ctx.fillStyle = `rgba(210, 232, 255, ${s.alpha})`;
-      ctx.beginPath();
-      ctx.arc(sx, sy, s.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
     ctx.save();
-    const shakeX = cam.shake > 0 ? (Math.random() - 0.5) * cam.shake * 2 : 0;
-    const shakeY = cam.shake > 0 ? (Math.random() - 0.5) * cam.shake * 2 : 0;
-    ctx.translate(w * 0.5 + shakeX, h * 0.5 + shakeY);
+    const sx = cam.shake > 0 ? (Math.random() - 0.5) * cam.shake * 2 : 0;
+    const sy = cam.shake > 0 ? (Math.random() - 0.5) * cam.shake * 2 : 0;
+    ctx.translate(w * 0.5 + sx, h * 0.5 + sy);
     ctx.scale(cam.zoom, cam.zoom);
     ctx.translate(-cam.x, -cam.y);
 
-    // Subtle space grid inside arena
-    drawGrid(ctx, world);
+    // Animated magma cracks & drifting embers in lava
+    drawLavaEmbers(ctx, match);
 
-    // Arena Void Ring
-    drawArenaBoundary(ctx, world);
+    // Floating Island Platform + Biomes
+    drawIsland(ctx, match);
 
-    // Energy Orbs
-    drawOrbs(ctx, world);
+    // Jump Pads
+    drawJumpPads(ctx, match);
 
-    // Asteroids
-    drawAsteroids(ctx, world);
+    // Central Obelisk & Runes
+    drawObeliskAndRunes(ctx, match);
 
-    // Spike Mines
-    drawSpikes(ctx, world);
+    // Destructible Pillars
+    drawPillars(ctx, match);
 
-    // Tethers & Chainsaws (drawn under ships)
-    drawTethers(ctx, world);
+    // Dash Mines & Gravity Bombs
+    drawMinesAndBombs(ctx, match);
 
-    // Aim laser sight for local player
-    if (!isMenu && localPlayer && localPlayer.alive && !localPlayer.tether) {
-      drawAimSight(ctx, world, localPlayer);
+    // Effects (Shockwave rings, Swap/Blink/Hook beams)
+    drawEffects(ctx, match);
+
+    // Projectiles
+    drawProjectiles(ctx, match);
+
+    // Players (alive first, ghosts translucent on top)
+    for (const p of match.players) {
+      if (p.alive) drawPlayer(ctx, match, p, localPlayer);
     }
-
-    // Leader ID for crown
-    let leaderId = null;
-    let bestScore = 0;
-    for (const p of world.players) {
-      if (p.score > bestScore) { bestScore = p.score; leaderId = p.id; }
-    }
-
-    // Players
-    for (const p of world.players) {
-      if (!p.alive) continue;
-      drawPlayer(ctx, world, p, localPlayer, p.id === leaderId && bestScore > 0);
+    for (const p of match.players) {
+      if (!p.alive && p.isGhost) drawGhost(ctx, match, p, localPlayer);
     }
 
     // Particles
@@ -190,14 +159,14 @@ TIO.Renderer = (() => {
     }
     ctx.globalAlpha = 1;
 
-    // Floating combat popups
+    // Floating Popups
     ctx.textAlign = 'center';
     for (const ft of floatTexts) {
       const a = Math.min(1, (ft.life / ft.maxLife) * 1.4);
       ctx.globalAlpha = a;
       ctx.font = `900 ${ft.size}px "Exo 2", sans-serif`;
       ctx.lineWidth = 4;
-      ctx.strokeStyle = 'rgba(4, 8, 20, 0.85)';
+      ctx.strokeStyle = 'rgba(10, 4, 14, 0.88)';
       ctx.strokeText(ft.text, ft.x, ft.y);
       ctx.fillStyle = ft.color;
       ctx.fillText(ft.text, ft.x, ft.y);
@@ -206,331 +175,421 @@ TIO.Renderer = (() => {
 
     ctx.restore();
 
-    // Minimap (in-game only)
     if (!isMenu) {
-      drawMinimap(ctx, canvas, world, localPlayer);
+      drawMinimap(ctx, canvas, match, localPlayer);
     }
   }
 
-  function drawGrid(ctx, world) {
-    const step = 140;
-    const R = world.arenaRadius + 140;
-    const startX = Math.floor((cam.x - 1400) / step) * step;
-    const endX = cam.x + 1400;
-    const startY = Math.floor((cam.y - 1000) / step) * step;
-    const endY = cam.y + 1000;
+  function drawLavaEmbers(ctx, match) {
+    const t = match.time;
+    ctx.save();
+    for (const e of embers) {
+      const x = e.x + Math.sin(t * 0.7 + e.phase) * 28;
+      const y = e.y + Math.cos(t * 0.5 + e.phase) * 28;
+      const pulse = 0.4 + 0.6 * Math.abs(Math.sin(t * 2.2 + e.phase));
+      ctx.fillStyle = `rgba(251, 146, 60, ${0.22 + pulse * 0.45})`;
+      ctx.beginPath();
+      ctx.arc(x, y, e.r * (0.8 + pulse * 0.5), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
 
+  function drawIsland(ctx, match) {
+    const ar = match.arena;
+    ctx.save();
+
+    // Molten cliff drop-shadow beneath floating island
+    ctx.shadowColor = '#f97316';
+    ctx.shadowBlur = 45;
+    ctx.fillStyle = '#1b142c';
+    ctx.beginPath();
+    ctx.arc(ar.x, ar.y, ar.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Clip interior of floating island
     ctx.save();
     ctx.beginPath();
-    ctx.arc(0, 0, world.arenaRadius, 0, Math.PI * 2);
+    ctx.arc(ar.x, ar.y, ar.radius, 0, Math.PI * 2);
     ctx.clip();
 
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.065)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let x = Math.max(-R, startX); x <= Math.min(R, endX); x += step) {
-      ctx.moveTo(x, -R);
-      ctx.lineTo(x, R);
-    }
-    for (let y = Math.max(-R, startY); y <= Math.min(R, endY); y += step) {
-      ctx.moveTo(-R, y);
-      ctx.lineTo(R, y);
-    }
-    ctx.stroke();
+    // Stone floor radial gradient
+    const floorGrad = ctx.createRadialGradient(0, 0, 50, 0, 0, C.ISLAND_RADIUS);
+    floorGrad.addColorStop(0, '#2a2242');
+    floorGrad.addColorStop(0.55, '#1d1730');
+    floorGrad.addColorStop(1, '#141024');
+    ctx.fillStyle = floorGrad;
+    ctx.fillRect(ar.x - ar.radius - 10, ar.y - ar.radius - 10, ar.radius * 2 + 20, ar.radius * 2 + 20);
 
-    // Subtle concentric arena guide rings
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.09)';
-    ctx.setLineDash([10, 14]);
-    [410, 820].forEach(rad => {
-      if (rad < world.arenaRadius - 40) {
-        ctx.beginPath();
-        ctx.arc(0, 0, rad, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-    });
-    ctx.setLineDash([]);
-    ctx.restore();
-  }
-
-  function drawArenaBoundary(ctx, world) {
-    const pulse = 0.72 + 0.28 * Math.sin(world.time * 4.5);
-
-    // Outer danger tint
+    // ❄️ ICE SECTOR WEDGE (NW Glacier Biome!)
     ctx.save();
     ctx.beginPath();
-    ctx.arc(0, 0, world.arenaRadius + 900, 0, Math.PI * 2);
-    ctx.arc(0, 0, world.arenaRadius, 0, Math.PI * 2, true);
-    ctx.fillStyle = 'rgba(244, 63, 94, 0.075)';
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, C.ISLAND_RADIUS + 10, C.ICE_ANGLE_START, C.ICE_ANGLE_END);
+    ctx.closePath();
+    const iceGrad = ctx.createRadialGradient(-280, -320, 60, -280, -320, 920);
+    iceGrad.addColorStop(0, 'rgba(56, 189, 248, 0.34)');
+    iceGrad.addColorStop(0.65, 'rgba(14, 165, 233, 0.22)');
+    iceGrad.addColorStop(1, 'rgba(186, 230, 253, 0.14)');
+    ctx.fillStyle = iceGrad;
     ctx.fill();
-
-    // Glowing red boundary ring
-    ctx.strokeStyle = `rgba(244, 63, 94, ${0.45 + pulse * 0.45})`;
-    ctx.lineWidth = 10;
-    ctx.shadowColor = '#f43f5e';
-    ctx.shadowBlur = 24;
-    ctx.beginPath();
-    ctx.arc(0, 0, world.arenaRadius, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(125, 211, 252, 0.55)';
+    ctx.lineWidth = 3;
     ctx.stroke();
 
+    // Frost label in Ice sector
+    ctx.fillStyle = 'rgba(186, 230, 253, 0.35)';
+    ctx.font = '900 22px "Exo 2", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('❄️ ЛЕДЯНОЙ СЕКТОР', -420, -490);
+    ctx.restore();
+
+    // Subtle stone grid & concentric rune circles
+    ctx.strokeStyle = 'rgba(167, 139, 250, 0.08)';
+    ctx.lineWidth = 1.5;
+    const step = 120;
+    ctx.beginPath();
+    for (let x = -1200; x <= 1200; x += step) {
+      ctx.moveTo(x, -1200); ctx.lineTo(x, 1200);
+    }
+    for (let y = -1200; y <= 1200; y += step) {
+      ctx.moveTo(-1200, y); ctx.lineTo(1200, y);
+    }
+    ctx.stroke();
+
+    [260, 560, 880].forEach(rad => {
+      ctx.strokeStyle = 'rgba(192, 132, 252, 0.12)';
+      ctx.beginPath();
+      ctx.arc(0, 0, rad, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+
+    // If collapsing, show safe final focal circle subtly
+    if (ar.collapsing) {
+      ctx.strokeStyle = 'rgba(52, 211, 153, 0.35)';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([12, 10]);
+      ctx.beginPath();
+      ctx.arc(ar.collapseX, ar.collapseY, C.MIN_ISLAND_RADIUS, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    ctx.restore(); // end clip
+
+    // Glowing fiery rim of island (pulses faster during collapse!)
+    const pulse = 0.65 + 0.35 * Math.sin(match.time * (ar.collapsing ? 9 : 3.5));
+    ctx.strokeStyle = ar.collapsing
+      ? `rgba(244, 63, 94, ${0.65 + pulse * 0.35})`
+      : `rgba(251, 146, 60, ${0.45 + pulse * 0.35})`;
+    ctx.lineWidth = ar.collapsing ? 10 : 7;
+    ctx.shadowColor = ar.collapsing ? '#f43f5e' : '#f97316';
+    ctx.shadowBlur = 22;
+    ctx.beginPath();
+    ctx.arc(ar.x, ar.y, ar.radius, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.shadowBlur = 0;
-    ctx.strokeStyle = '#ffe4e6';
-    ctx.lineWidth = 2.5;
-    ctx.setLineDash([22, 18]);
-    ctx.lineDashOffset = -world.time * 45;
-    ctx.beginPath();
-    ctx.arc(0, 0, world.arenaRadius, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
+
     ctx.restore();
   }
 
-  function drawOrbs(ctx, world) {
-    for (const o of world.orbs) {
-      const p = 0.82 + 0.18 * Math.sin(world.time * 5 + o.pulse);
+  function drawJumpPads(ctx, match) {
+    for (const pad of match.arena.jumpPads) {
       ctx.save();
-      ctx.translate(o.x, o.y);
-      ctx.shadowColor = '#34d399';
-      ctx.shadowBlur = 14;
-      ctx.fillStyle = '#6ee7b7';
+      ctx.translate(pad.x, pad.y);
+
+      const glow = pad.flash > 0 ? 28 : 14;
+      ctx.shadowColor = '#22d3ee';
+      ctx.shadowBlur = glow;
+
+      ctx.fillStyle = pad.flash > 0 ? 'rgba(103, 232, 249, 0.55)' : 'rgba(34, 211, 238, 0.2)';
+      ctx.strokeStyle = '#67e8f9';
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(0, 0, o.r * p, 0, Math.PI * 2);
+      ctx.arc(0, 0, pad.r, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(0, 0, o.r * 0.42 * p, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-  }
-
-  function drawAsteroids(ctx, world) {
-    for (const a of world.asteroids) {
-      ctx.save();
-      ctx.translate(a.x, a.y);
-
-      // Turbo asteroid orbital ring indicator
-      if (a.turbo) {
-        ctx.save();
-        ctx.rotate(-world.time * 0.9);
-        ctx.strokeStyle = 'rgba(34, 211, 238, 0.45)';
-        ctx.lineWidth = 2.5;
-        ctx.setLineDash([12, 10]);
-        ctx.beginPath();
-        ctx.arc(0, 0, a.r + 14, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      ctx.rotate(a.rot);
-      ctx.beginPath();
-      a.verts.forEach((v, idx) => {
-        if (idx === 0) ctx.moveTo(v.x, v.y);
-        else ctx.lineTo(v.x, v.y);
-      });
-      ctx.closePath();
-
-      const grad = ctx.createRadialGradient(-a.r * 0.28, -a.r * 0.28, a.r * 0.1, 0, 0, a.r * 1.1);
-      if (a.turbo) {
-        grad.addColorStop(0, '#38bdf8');
-        grad.addColorStop(0.55, '#1e3a5f');
-        grad.addColorStop(1, '#0f172a');
-      } else {
-        grad.addColorStop(0, '#64748b');
-        grad.addColorStop(0.65, '#334155');
-        grad.addColorStop(1, '#1e293b');
-      }
-      ctx.fillStyle = grad;
-      ctx.fill();
-
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = a.turbo ? '#67e8f9' : '#94a3b8';
       ctx.stroke();
 
-      // Anchor core icon in center of asteroid
-      ctx.fillStyle = a.turbo ? '#a5f3fc' : 'rgba(226, 232, 240, 0.35)';
-      ctx.beginPath();
-      ctx.arc(0, 0, a.turbo ? 8 : 5, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.restore();
-    }
-  }
-
-  function drawSpikes(ctx, world) {
-    for (const s of world.spikes) {
-      ctx.save();
-      ctx.translate(s.x, s.y);
-
-      // Pulsing danger halo
-      const pulse = 0.55 + 0.45 * Math.sin(world.time * 6 + s.orbitAng);
-      ctx.fillStyle = `rgba(244, 63, 94, ${0.1 + pulse * 0.1})`;
-      ctx.beginPath();
-      ctx.arc(0, 0, s.r + 16, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.rotate(s.spin);
-      const spikesCount = 10;
-      ctx.beginPath();
-      for (let i = 0; i < spikesCount * 2; i++) {
-        const ang = (i / (spikesCount * 2)) * Math.PI * 2;
-        const rad = i % 2 === 0 ? s.r + 9 : s.r * 0.68;
-        const x = Math.cos(ang) * rad;
-        const y = Math.sin(ang) * rad;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      ctx.closePath();
-
-      ctx.shadowColor = '#f43f5e';
-      ctx.shadowBlur = 16;
-      ctx.fillStyle = '#e11d48';
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = '#fda4af';
-      ctx.stroke();
-
-      // Glowing core
+      // Animated directional chevrons
+      const ang = Math.atan2(pad.dirY, pad.dirX);
+      ctx.rotate(ang);
       ctx.shadowBlur = 0;
-      ctx.fillStyle = '#fef08a';
-      ctx.beginPath();
-      ctx.arc(0, 0, s.r * 0.3, 0, Math.PI * 2);
-      ctx.fill();
-
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      const anim = (match.time * 24) % 16;
+      for (let i = -1; i <= 1; i++) {
+        const ox = i * 13 + anim - 8;
+        ctx.globalAlpha = Math.max(0.2, 1 - Math.abs(ox) / 28);
+        ctx.beginPath();
+        ctx.moveTo(ox - 7, -11);
+        ctx.lineTo(ox + 4, 0);
+        ctx.lineTo(ox - 7, 11);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
       ctx.restore();
     }
   }
 
-  function drawTethers(ctx, world) {
-    for (const p of world.players) {
-      if (!p.alive || !p.tether) continue;
-      const t = p.tether;
-      const col = C.COLORS[p.colorIdx].hex;
+  function drawObeliskAndRunes(ctx, match) {
+    const ob = match.arena.obelisk;
+    ctx.save();
+    ctx.translate(ob.x, ob.y);
 
-      const ax = p.x;
-      const ay = p.y;
-      const bx = t.tipX;
-      const by = t.tipY;
-      const dx = bx - ax;
-      const dy = by - ay;
-      const dist = Math.hypot(dx, dy) || 1;
+    // Charge ring on floor showing next rune spawn!
+    const prog = 1 - Math.max(0, ob.timer / ob.interval);
+    ctx.strokeStyle = 'rgba(192, 132, 252, 0.22)';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(0, 0, ob.r + 22, 0, Math.PI * 2);
+    ctx.stroke();
 
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(0, 0, ob.r + 22, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * prog);
+    ctx.stroke();
+
+    // Octagonal monolith body
+    ctx.shadowColor = '#a855f7';
+    ctx.shadowBlur = 22;
+    ctx.fillStyle = '#2e1065';
+    ctx.strokeStyle = '#c084fc';
+    ctx.lineWidth = 3;
+    drawOctagon(ctx, ob.r);
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing rune crystal core
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath();
+    ctx.arc(0, 0, 12 + Math.sin(match.time * 5) * 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Spawned Collectible Runes
+    for (const rn of match.arena.runes) {
       ctx.save();
+      ctx.translate(rn.x, rn.y);
+      const isOver = rn.kind === 'overdrive';
+      const col = isOver ? '#fb923c' : '#22d3ee';
+      const p = 0.88 + 0.16 * Math.sin(match.time * 6 + rn.pulse);
 
-      if (t.isChainsaw) {
-        // ⚡ PLASMA CHAINSAW BEAM!
-        const nx = -dy / dist;
-        const ny = dx / dist;
-        const segs = Math.max(8, Math.floor(dist / 22));
+      ctx.shadowColor = col;
+      ctx.shadowBlur = 20;
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(0, 0, rn.r * p, 0, Math.PI * 2);
+      ctx.fill();
 
-        // Outer fiery glow
-        ctx.strokeStyle = 'rgba(249, 115, 22, 0.55)';
-        ctx.lineWidth = 18;
+      ctx.shadowBlur = 0;
+      ctx.font = '18px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(isOver ? '🔥' : '❄️', 0, 1);
+
+      ctx.font = '800 11px "Exo 2", sans-serif';
+      ctx.fillStyle = '#fff';
+      ctx.fillText(isOver ? 'СИЛА' : 'ОХЛАЖД.', 0, rn.r + 14);
+      ctx.restore();
+    }
+  }
+
+  function drawOctagon(ctx, r) {
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      const x = Math.cos(a) * r;
+      const y = Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+  }
+
+  function drawPillars(ctx, match) {
+    for (const pil of match.arena.pillars) {
+      if (!pil.alive) continue;
+      ctx.save();
+      ctx.translate(pil.x, pil.y);
+
+      // Pillar shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+      ctx.beginPath();
+      ctx.arc(6, 8, pil.r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Pillar stone octagon
+      const grad = ctx.createRadialGradient(-10, -10, 4, 0, 0, pil.r);
+      grad.addColorStop(0, '#64748b');
+      grad.addColorStop(0.65, '#334155');
+      grad.addColorStop(1, '#1e293b');
+      ctx.fillStyle = grad;
+      ctx.strokeStyle = pil.hp === 1 ? '#fb923c' : '#94a3b8';
+      ctx.lineWidth = 3;
+      drawOctagon(ctx, pil.r);
+      ctx.fill();
+      ctx.stroke();
+
+      // Cracks when damaged!
+      if (pil.hp < pil.maxHp) {
+        ctx.strokeStyle = pil.hp === 1 ? '#fde047' : '#cbd5e1';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(-pil.r * 0.55, -pil.r * 0.25);
+        ctx.lineTo(0, 4);
+        ctx.lineTo(pil.r * 0.5, -pil.r * 0.35);
+        if (pil.hp === 1) {
+          ctx.moveTo(0, 4);
+          ctx.lineTo(-pil.r * 0.2, pil.r * 0.6);
+          ctx.moveTo(0, 4);
+          ctx.lineTo(pil.r * 0.45, pil.r * 0.45);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawMinesAndBombs(ctx, match) {
+    // Dash Mines
+    for (const mn of match.mines) {
+      ctx.save();
+      ctx.translate(mn.x, mn.y);
+      const armed = mn.armTimer <= 0;
+      const blink = armed && Math.sin(match.time * 16) > 0;
+      ctx.strokeStyle = armed ? 'rgba(249, 115, 22, 0.45)' : 'rgba(148, 163, 184, 0.25)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 62, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = blink ? '#fde047' : mn.color;
+      ctx.shadowColor = '#f97316';
+      ctx.shadowBlur = armed ? 14 : 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Gravity Bombs (swirling purple singularity!)
+    for (const gb of match.gravBombs) {
+      ctx.save();
+      ctx.translate(gb.x, gb.y);
+      const frac = 1 - Math.max(0, gb.timer / (gb.maxTimer || 1.15));
+
+      ctx.strokeStyle = `rgba(192, 132, 252, ${0.3 + frac * 0.5})`;
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([10, 8]);
+      ctx.rotate(match.time * 6);
+      ctx.beginPath();
+      ctx.arc(0, 0, gb.pullRadius * (1 - frac * 0.35), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.shadowColor = '#a855f7';
+      ctx.shadowBlur = 24;
+      ctx.fillStyle = '#090414';
+      ctx.strokeStyle = '#e879f9';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 15 + frac * 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawEffects(ctx, match) {
+    for (const ef of match.effects) {
+      const a = Math.max(0, ef.life / (ef.maxLife || 0.3));
+      ctx.save();
+      ctx.globalAlpha = a;
+      if (ef.type === 'ring') {
+        const curR = ef.r * (1.05 - a * 0.55);
+        ctx.strokeStyle = ef.color;
+        ctx.lineWidth = 6 * a + 2;
+        ctx.shadowColor = ef.color;
+        ctx.shadowBlur = 16;
+        ctx.beginPath();
+        ctx.arc(ef.x, ef.y, curR, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (ef.type === 'beam') {
+        ctx.strokeStyle = ef.color;
+        ctx.lineWidth = 10 * a + 2;
         ctx.lineCap = 'round';
-        ctx.shadowColor = '#f59e0b';
-        ctx.shadowBlur = 24;
+        ctx.shadowColor = ef.color;
+        ctx.shadowBlur = 18;
         ctx.beginPath();
-        ctx.moveTo(ax, ay);
-        ctx.lineTo(bx, by);
+        ctx.moveTo(ef.ax, ef.ay);
+        ctx.lineTo(ef.bx, ef.by);
         ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
 
-        // Jagged animated saw teeth!
-        ctx.shadowBlur = 14;
-        ctx.shadowColor = '#fef08a';
-        ctx.strokeStyle = '#fde047';
-        ctx.lineWidth = 4.5;
+  function drawProjectiles(ctx, match) {
+    for (const pr of match.projectiles) {
+      ctx.save();
+      ctx.translate(pr.x, pr.y);
+      ctx.shadowColor = pr.reflected ? '#fde047' : pr.color;
+      ctx.shadowBlur = pr.reflected ? 22 : 14;
+
+      if (pr.kind === 'swap') {
+        ctx.rotate(Math.atan2(pr.vy, pr.vx));
+        ctx.fillStyle = '#e879f9';
+        ctx.fillRect(-16, -5, 32, 10);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-10, -2.5, 20, 5);
+      } else if (pr.kind === 'hook') {
+        ctx.rotate(Math.atan2(pr.vy, pr.vx));
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 4;
         ctx.beginPath();
-        ctx.moveTo(ax, ay);
-        for (let i = 1; i < segs; i++) {
-          const frac = i / segs;
-          const tooth = ((i % 2 === 0 ? 1 : -1) * 11) * Math.sin(world.time * 42 + i * 1.7);
-          const jitter = (Math.random() - 0.5) * 6;
-          ctx.lineTo(ax + dx * frac + nx * (tooth + jitter), ay + dy * frac + ny * (tooth + jitter));
-        }
-        ctx.lineTo(bx, by);
+        ctx.moveTo(-14, -9); ctx.lineTo(12, 0); ctx.lineTo(-14, 9);
         ctx.stroke();
-
-        // White-hot plasma core
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(ax, ay);
-        ctx.lineTo(bx, by);
-        ctx.stroke();
-
-        // Ambient sparks along chainsaw
-        if (Math.random() < 0.65) {
-          const frac = Math.random();
-          spawnParticles(ax + dx * frac, ay + dy * frac, '#fde047', 1, 60, 170, 2, 4, 0.25);
-        }
       } else {
-        // Regular or charging tether
-        const charge = t.chainsawCharge || 0;
-        const isCharging = charge > 0.08;
-        const lineColor = isCharging ? '#fbbf24' : (t.tension > 0.5 ? '#ffffff' : col);
-
-        ctx.strokeStyle = lineColor;
-        ctx.lineWidth = t.state === 'latched' ? (3 + t.tension * 2.5 + charge * 4) : 2.5;
-        ctx.shadowColor = isCharging ? '#f59e0b' : col;
-        ctx.shadowBlur = 8 + t.tension * 10 + charge * 16;
-
+        ctx.fillStyle = pr.reflected ? '#fef08a' : pr.color;
         ctx.beginPath();
-        ctx.moveTo(ax, ay);
-        if (t.state === 'latched' && t.tension < 0.25) {
-          // Slight slack curve
-          const mx = (ax + bx) * 0.5 + (-dy / dist) * 14 * Math.sin(world.time * 8);
-          const my = (ay + by) * 0.5 + (dx / dist) * 14 * Math.sin(world.time * 8);
-          ctx.quadraticCurveTo(mx, my, bx, by);
-        } else {
-          ctx.lineTo(bx, by);
-        }
-        ctx.stroke();
-
-        // Harpoon claw tip
-        ctx.shadowBlur = 0;
+        ctx.arc(0, 0, pr.r, 0, Math.PI * 2);
+        ctx.fill();
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.arc(bx, by, t.state === 'latched' ? 5.5 : 4.5, 0, Math.PI * 2);
+        ctx.arc(0, 0, pr.r * 0.48, 0, Math.PI * 2);
         ctx.fill();
       }
-
       ctx.restore();
     }
   }
 
-  function drawAimSight(ctx, world, p) {
-    const dirX = Math.cos(p.angle);
-    const dirY = Math.sin(p.angle);
-    const endX = p.x + dirX * C.HARPOON_RANGE;
-    const endY = p.y + dirY * C.HARPOON_RANGE;
-
-    ctx.save();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.13)';
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash([6, 8]);
-    ctx.beginPath();
-    ctx.moveTo(p.x + dirX * (p.r + 6), p.y + dirY * (p.r + 6));
-    ctx.lineTo(endX, endY);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
+  function instabilityColor(inst) {
+    if (inst < 45) return '#e2e8f0';
+    if (inst < 95) return '#fde047';
+    if (inst < 145) return '#fb923c';
+    return '#fb7185';
   }
 
-  function drawPlayer(ctx, world, p, localPlayer, isLeader) {
+  function drawPlayer(ctx, match, p, localPlayer) {
     const col = C.COLORS[p.colorIdx] || C.COLORS[0];
-    const spd = Math.hypot(p.vx, p.vy);
     const isMe = localPlayer && p.id === localPlayer.id;
-    const isAlly = localPlayer && !isMe && TIO.Physics.areAllies(world, localPlayer, p);
 
-    // Motion afterimage trail when moving fast or slingshotting
-    if (p.trail && p.trail.length > 2 && (spd > 340 || p.slingshotFlash > 0)) {
+    // Speed / knockback trail
+    const spd = Math.hypot(p.vx, p.vy);
+    if (p.trail && p.trail.length > 2 && (spd > 420 || p.overdriveTimer > 0)) {
       ctx.save();
       for (let i = 0; i < p.trail.length; i++) {
-        const pt = p.trail[i];
         const frac = (i + 1) / p.trail.length;
-        ctx.globalAlpha = frac * (p.slingshotFlash > 0 ? 0.42 : 0.22);
-        ctx.fillStyle = p.slingshotFlash > 0 ? '#fde047' : col.hex;
+        ctx.globalAlpha = frac * 0.28;
+        ctx.fillStyle = p.overdriveTimer > 0 ? '#fde047' : col.hex;
         ctx.beginPath();
-        ctx.arc(pt.x, pt.y, p.r * (0.35 + 0.55 * frac), 0, Math.PI * 2);
+        ctx.arc(p.trail[i].x, p.trail[i].y, p.r * (0.4 + 0.55 * frac), 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
@@ -539,66 +598,61 @@ TIO.Renderer = (() => {
     ctx.save();
     ctx.translate(p.x, p.y);
 
-    // Spawn invulnerability shield
-    if (p.shieldTimer > 0) {
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
-      ctx.lineWidth = 2.5;
-      ctx.setLineDash([5, 5]);
+    // Overdrive aura
+    if (p.overdriveTimer > 0) {
+      ctx.strokeStyle = 'rgba(251, 146, 60, 0.85)';
+      ctx.lineWidth = 3.5;
+      ctx.shadowColor = '#f97316';
+      ctx.shadowBlur = 18;
       ctx.beginPath();
-      ctx.arc(0, 0, p.r + 9, 0, Math.PI * 2);
+      ctx.arc(0, 0, p.r + 10 + Math.sin(match.time * 14) * 2.5, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.setLineDash([]);
+      ctx.shadowBlur = 0;
     }
 
-    // Out-of-bounds danger arc
-    if (p.outTimer > 0.02) {
-      const frac = Math.min(1, p.outTimer / C.OUT_OF_BOUNDS_GRACE);
+    // Lava countdown warning arc!
+    if (p.lavaTimer > 0.02) {
+      const frac = Math.min(1, p.lavaTimer / C.LAVA_GRACE);
       ctx.strokeStyle = '#f43f5e';
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 5;
       ctx.beginPath();
-      ctx.arc(0, 0, p.r + 12, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * frac);
+      ctx.arc(0, 0, p.r + 13, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * frac);
       ctx.stroke();
     }
 
-    // Ally indicator ring (makes chainsaw teaming effortless!)
-    if (isAlly) {
-      ctx.strokeStyle = 'rgba(251, 191, 36, 0.6)';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([6, 6]);
+    // 🪞 MIRROR SHIELD ACTIVE!
+    if (p.mirrorTimer > 0) {
+      ctx.save();
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 6;
+      ctx.shadowColor = '#fde047';
+      ctx.shadowBlur = 24;
       ctx.beginPath();
-      ctx.arc(0, 0, p.r + 7, 0, Math.PI * 2);
+      ctx.arc(0, 0, p.r + 12, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.setLineDash([]);
+      ctx.restore();
     }
 
-    // Ship body rotated toward aim
+    // Body rotated to aim
     ctx.save();
     ctx.rotate(p.angle);
 
-    // Thruster flame when moving
-    if (spd > 90) {
-      const flameLen = 10 + Math.min(22, spd / 36) + Math.random() * 6;
-      ctx.fillStyle = p.slingshotFlash > 0 ? '#fde047' : '#38bdf8';
-      ctx.beginPath();
-      ctx.moveTo(-p.r * 0.75, -7);
-      ctx.lineTo(-p.r - flameLen, 0);
-      ctx.lineTo(-p.r * 0.75, 7);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    // Harpoon launcher nozzle
+    // Wand / Arcane Cannon
     ctx.fillStyle = '#e2e8f0';
-    ctx.fillRect(p.r * 0.55, -4, 12, 8);
+    ctx.fillRect(p.r * 0.55, -5, 13, 10);
+    ctx.fillStyle = col.hex;
+    ctx.beginPath();
+    ctx.arc(p.r + 7, 0, 4.5, 0, Math.PI * 2);
+    ctx.fill();
 
-    // Core glowing orb hull
+    // Main orb body
     ctx.shadowColor = col.hex;
-    ctx.shadowBlur = isMe ? 20 : 14;
-    const hullGrad = ctx.createRadialGradient(-5, -5, 3, 0, 0, p.r);
-    hullGrad.addColorStop(0, '#ffffff');
-    hullGrad.addColorStop(0.38, col.hex);
-    hullGrad.addColorStop(1, '#0b1328');
-    ctx.fillStyle = hullGrad;
+    ctx.shadowBlur = isMe ? 20 : 12;
+    const grad = ctx.createRadialGradient(-5, -5, 3, 0, 0, p.r);
+    grad.addColorStop(0, '#ffffff');
+    grad.addColorStop(0.4, col.hex);
+    grad.addColorStop(1, '#120b24');
+    ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.arc(0, 0, p.r, 0, Math.PI * 2);
     ctx.fill();
@@ -607,96 +661,111 @@ TIO.Renderer = (() => {
     ctx.lineWidth = isMe ? 3 : 2;
     ctx.strokeStyle = isMe ? '#ffffff' : 'rgba(255,255,255,0.75)';
     ctx.stroke();
-
-    // Cockpit visor
-    ctx.fillStyle = 'rgba(6, 12, 26, 0.75)';
-    ctx.beginPath();
-    ctx.arc(5, 0, 7.5, -Math.PI * 0.55, Math.PI * 0.55);
-    ctx.fill();
-
     ctx.restore();
 
-    // Leader Crown
-    if (isLeader) {
-      ctx.font = '18px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('👑', 0, -p.r - 22);
-    }
+    // Overhead Instability % (Smash-style!)
+    const inst = Math.round(p.instability);
+    ctx.textAlign = 'center';
+    ctx.font = `900 ${inst >= 120 ? 15 : 13}px "JetBrains Mono", monospace`;
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = 'rgba(8, 4, 14, 0.9)';
+    ctx.strokeText(`${inst}%`, 0, -p.r - 10);
+    ctx.fillStyle = instabilityColor(inst);
+    ctx.fillText(`${inst}%`, 0, -p.r - 10);
 
     // Nameplate
     ctx.font = isMe ? '800 13px "Exo 2", sans-serif' : '700 12px "Exo 2", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.lineWidth = 3.5;
-    ctx.strokeStyle = 'rgba(5, 8, 20, 0.85)';
-    const label = isAlly ? `⚡ ${p.name}` : p.name;
-    ctx.strokeText(label, 0, p.r + 18);
-    ctx.fillStyle = isAlly ? '#fde68a' : (isMe ? '#ffffff' : '#dbeafe');
-    ctx.fillText(label, 0, p.r + 18);
+    ctx.strokeText(p.name, 0, p.r + 18);
+    ctx.fillStyle = isMe ? '#ffffff' : '#e9d5ff';
+    ctx.fillText(p.name, 0, p.r + 18);
 
     ctx.restore();
   }
 
-  function drawMinimap(ctx, canvas, world, localPlayer) {
+  function drawGhost(ctx, match, p, localPlayer) {
+    const isMe = localPlayer && p.id === localPlayer.id;
+    ctx.save();
+    ctx.translate(p.x, p.y + Math.sin(match.time * 5 + p.x) * 4);
+    ctx.globalAlpha = isMe ? 0.72 : 0.45;
+
+    ctx.shadowColor = '#c084fc';
+    ctx.shadowBlur = 16;
+    ctx.fillStyle = '#d8b4fe';
+    ctx.beginPath();
+    ctx.arc(0, 0, 17, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.shadowBlur = 0;
+    ctx.font = '18px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('👻', 0, 1);
+
+    ctx.font = '700 11px "Exo 2", sans-serif';
+    ctx.fillStyle = '#f3e8ff';
+    ctx.fillText(p.name, 0, 26);
+    ctx.restore();
+  }
+
+  function drawMinimap(ctx, canvas, match, localPlayer) {
     const size = 148;
     const pad = 16;
     const cx = canvas.width - pad - size * 0.5;
     const cy = canvas.height - pad - size * 0.5;
     const rad = size * 0.5;
-    const scale = (rad - 8) / C.ARENA_RADIUS;
+    const scale = (rad - 8) / C.ISLAND_RADIUS;
+    const ar = match.arena;
 
     ctx.save();
-    // Backdrop
-    ctx.fillStyle = 'rgba(7, 13, 28, 0.78)';
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.32)';
+    ctx.fillStyle = 'rgba(22, 8, 12, 0.84)';
+    ctx.strokeStyle = 'rgba(251, 146, 60, 0.42)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.arc(cx, cy, rad, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // Current arena ring
-    ctx.strokeStyle = 'rgba(244, 63, 94, 0.7)';
+    // Island circle
+    ctx.fillStyle = '#241b3a';
+    ctx.strokeStyle = ar.collapsing ? '#f43f5e' : '#fb923c';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.arc(cx, cy, world.arenaRadius * scale, 0, Math.PI * 2);
+    ctx.arc(cx + ar.x * scale, cy + ar.y * scale, ar.radius * scale, 0, Math.PI * 2);
+    ctx.fill();
     ctx.stroke();
 
-    // Asteroids
-    for (const a of world.asteroids) {
-      ctx.fillStyle = a.turbo ? '#38bdf8' : '#64748b';
+    // Pillars
+    ctx.fillStyle = '#64748b';
+    for (const pil of ar.pillars) {
+      if (!pil.alive) continue;
       ctx.beginPath();
-      ctx.arc(cx + a.x * scale, cy + a.y * scale, Math.max(2.5, a.r * scale), 0, Math.PI * 2);
+      ctx.arc(cx + pil.x * scale, cy + pil.y * scale, 2.5, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Spikes
-    ctx.fillStyle = '#f43f5e';
-    for (const s of world.spikes) {
+    // Jump pads
+    ctx.fillStyle = '#22d3ee';
+    for (const padObj of ar.jumpPads) {
       ctx.beginPath();
-      ctx.arc(cx + s.x * scale, cy + s.y * scale, 2.6, 0, Math.PI * 2);
+      ctx.arc(cx + padObj.x * scale, cy + padObj.y * scale, 2.5, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Active chainsaw beams on minimap
-    for (const p of world.players) {
-      if (p.alive && p.tether && p.tether.isChainsaw) {
-        ctx.strokeStyle = '#fde047';
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.moveTo(cx + p.x * scale, cy + p.y * scale);
-        ctx.lineTo(cx + p.tether.tipX * scale, cy + p.tether.tipY * scale);
-        ctx.stroke();
-      }
+    // Runes
+    ctx.fillStyle = '#fde047';
+    for (const rn of ar.runes) {
+      ctx.beginPath();
+      ctx.arc(cx + rn.x * scale, cy + rn.y * scale, 3, 0, Math.PI * 2);
+      ctx.fill();
     }
 
-    // Players
-    for (const p of world.players) {
+    // Alive fighters
+    for (const p of match.players) {
       if (!p.alive) continue;
       const isMe = localPlayer && p.id === localPlayer.id;
-      const col = C.COLORS[p.colorIdx].hex;
-      ctx.fillStyle = isMe ? '#ffffff' : col;
+      ctx.fillStyle = isMe ? '#ffffff' : C.COLORS[p.colorIdx].hex;
       ctx.beginPath();
-      ctx.arc(cx + p.x * scale, cy + p.y * scale, isMe ? 4 : 3, 0, Math.PI * 2);
+      ctx.arc(cx + p.x * scale, cy + p.y * scale, isMe ? 4.2 : 3, 0, Math.PI * 2);
       ctx.fill();
     }
 
