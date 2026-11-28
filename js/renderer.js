@@ -808,8 +808,16 @@ RB.Renderer = (() => {
       ctx.restore();
     }
 
-    // Draw the actual Spinning Top!
-    drawSpinningTopBody(ctx, p, col.hex, isMe, spd);
+    // Draw the actual Spinning Top (with subtle gyroscopic wobble at high instability!)
+    if (p.instability > 80) {
+      const wob = Math.min(4.5, (p.instability - 80) / 38);
+      ctx.save();
+      ctx.translate(Math.cos(match.time * 24 + p.x) * wob, Math.sin(match.time * 24 + p.y) * wob);
+      drawSpinningTopBody(ctx, p, col.hex, isMe, spd);
+      ctx.restore();
+    } else {
+      drawSpinningTopBody(ctx, p, col.hex, isMe, spd);
+    }
 
     // Overhead Instability %
     const inst = Math.round(p.instability);

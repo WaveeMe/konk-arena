@@ -18,31 +18,32 @@ RB.Config = {
   DRAFT_TIME: 10.5,
 
   // ================= SPINNING TOP PHYSICS =================
-  TOP_RADIUS: 25,
-  BASE_ACCEL: 880,         // always pulls/carves toward mouse cursor
-  REV_ACCEL_MULT: 1.58,    // LMB turbo rev boost
-  BASE_MAX_SPEED: 920,
-  REV_MAX_SPEED: 1240,
-  HARD_MAX_SPEED: 1680,    // after collisions / jump pads / ricochets
-  SPEED_DRIFT_REF: 840,    // higher speed => worse turn authority & wider drift!
-  BASE_DRAG: 0.992,        // spinning tops keep momentum smoothly!
-  BRAKE_DRAG: 0.885,       // RMB anchor brake kills drift for sharp turns
-  ICE_GRIP_MULT: 0.36,     // ice sector = wild slippery curves!
+  TOP_RADIUS: 27,
+  BASE_ACCEL: 430,         // weighty, deliberate spin-up toward cursor
+  REV_ACCEL_MULT: 1.48,    // LMB turbo rev builds momentum steadily
+  BASE_MAX_SPEED: 820,
+  REV_MAX_SPEED: 1080,
+  HARD_MAX_SPEED: 2250,    // explosive knockback ceiling so big hits really FLY!
+  SPEED_DRIFT_REF: 1080,   // gentle, readable turn reduction at high speed
+  BASE_DRAG: 0.995,        // heavy gyroscope glide!
+  KNOCK_DRAG: 0.997,       // launched tops carry dramatic flight momentum
+  BRAKE_DRAG: 0.905,       // RMB anchor brake slows smoothly & sharpens turn
+  ICE_GRIP_MULT: 0.48,
 
   // Collision & Knockback
-  WALL_SLAM_SPEED: 740,
-  WALL_SLAM_LETHAL_INST: 110,
+  WALL_SLAM_SPEED: 780,
+  WALL_SLAM_LETHAL_INST: 115,
 
-  DASH_CD: 2.4,
-  DASH_IMPULSE: 690,
+  DASH_CD: 2.6,
+  DASH_IMPULSE: 470,
 
   GHOST_GUST_CD: 6.0,
   GHOST_GUST_RADIUS: 230,
-  GHOST_GUST_FORCE: 310,
+  GHOST_GUST_FORCE: 340,
 
-  KILL_CREDIT_WINDOW: 5.0,
-  HITSTOP_KILL: 0.065,
-  HITSTOP_HEAVY: 0.058,
+  KILL_CREDIT_WINDOW: 5.2,
+  HITSTOP_KILL: 0.075,
+  HITSTOP_HEAVY: 0.068,
 
   // ================= 4 SPINNING TOP ARCHETYPES =================
   TOPS: {
@@ -52,14 +53,14 @@ RB.Config = {
       icon: '🌀',
       tag: 'Баланс',
       role: 'Универсальный боевой волчок',
-      desc: 'Идеальный баланс между разгоном, управляемостью в поворотах и силой тарана.',
-      stats: { speed: 75, control: 80, mass: 75 },
-      radius: 25,
+      desc: 'Идеальный баланс между набором скорости, контролем в поворотах и силой столкновения.',
+      stats: { speed: 75, control: 82, mass: 75 },
+      radius: 27,
       mass: 1.0,
       accelMult: 1.0,
       maxSpdMult: 1.0,
-      gripMult: 1.05,
-      bounceMult: 1.05,
+      gripMult: 1.08,
+      bounceMult: 1.08,
       blades: 3
     },
     attack: {
@@ -67,15 +68,15 @@ RB.Config = {
       name: 'Шквал',
       icon: '⚡',
       tag: 'Скорость',
-      role: 'Сверхбыстрый таранный волчок',
-      desc: 'Молниеносно набирает дикую скорость для сокрушительных таранов, но на пике его сильно заносит!',
-      stats: { speed: 100, control: 52, mass: 68 },
-      radius: 24,
-      mass: 0.9,
-      accelMult: 1.24,
-      maxSpdMult: 1.2,
-      gripMult: 0.78,
-      bounceMult: 1.15,
+      role: 'Разгонный таранный волчок',
+      desc: 'Быстрее набирает высокую скорость для сокрушительных таранов, чуть шире дуга на максимуме.',
+      stats: { speed: 100, control: 64, mass: 70 },
+      radius: 26,
+      mass: 0.92,
+      accelMult: 1.2,
+      maxSpdMult: 1.18,
+      gripMult: 0.86,
+      bounceMult: 1.18,
       blades: 4
     },
     defense: {
@@ -84,14 +85,14 @@ RB.Config = {
       icon: '🛡️',
       tag: 'Масса',
       role: 'Тяжёлый стальной волчок',
-      desc: 'Огромный вес и цепкое остриё: держит траекторию, почти не отлетает и сминает лёгких соперников.',
-      stats: { speed: 60, control: 92, mass: 100 },
-      radius: 28,
-      mass: 1.32,
+      desc: 'Огромный вес и цепкое остриё: держит траекторию, меньше отлетает и сминает лёгких соперников.',
+      stats: { speed: 62, control: 94, mass: 100 },
+      radius: 30,
+      mass: 1.34,
       accelMult: 0.88,
-      maxSpdMult: 0.9,
-      gripMult: 1.25,
-      bounceMult: 0.95,
+      maxSpdMult: 0.92,
+      gripMult: 1.24,
+      bounceMult: 1.02,
       blades: 6
     },
     ricochet: {
@@ -100,14 +101,14 @@ RB.Config = {
       icon: '💥',
       tag: 'Отскок',
       role: 'Пружинный волчок-рикошет',
-      desc: 'Безумные отскоки от колонн и соперников: каждое столкновение выстреливает врага ещё сильнее!',
-      stats: { speed: 82, control: 72, mass: 78 },
-      radius: 25,
+      desc: 'Сверхмощные отскоки от колонн и соперников: каждое столкновение выстреливает врага ещё дальше!',
+      stats: { speed: 82, control: 76, mass: 78 },
+      radius: 27,
       mass: 0.98,
-      accelMult: 1.05,
+      accelMult: 1.04,
       maxSpdMult: 1.05,
-      gripMult: 0.94,
-      bounceMult: 1.32,
+      gripMult: 0.98,
+      bounceMult: 1.35,
       blades: 5
     }
   },

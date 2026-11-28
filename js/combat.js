@@ -389,18 +389,18 @@ RB.Combat = (() => {
     if (closing <= -40) return; // already separating fast
 
     const rawImpact = Math.max(0, closing);
-    const intensity = clamp(rawImpact / 760, 0.14, 1);
+    const intensity = clamp(rawImpact / 680, 0.18, 1);
 
-    // Nonlinear impact curve: harder collision => MUCH stronger knockback!
-    const baseImpulse = 190 + rawImpact * (1.02 + Math.min(1.25, rawImpact / 620));
+    // Weighty, high-impact Beyblade collision: strong knockback that scales cleanly from tap to mega-ram!
+    const baseImpulse = 260 + rawImpact * (1.18 + Math.min(1.15, rawImpact / 650));
 
-    // Speed + Mass momentum dominance: whoever charges harder wins the trade!
+    // Speed + Mass momentum dominance: faster/heavier charger dominates the hit!
     const chargeA = Math.max(0, a.vx * nx + a.vy * ny) * massA * (a.overdriveTimer > 0 ? 1.4 : 1);
     const chargeB = Math.max(0, -(b.vx * nx + b.vy * ny)) * massB * (b.overdriveTimer > 0 ? 1.4 : 1);
-    const chargeSum = chargeA + chargeB + 160;
+    const chargeSum = chargeA + chargeB + 120;
 
-    let bShare = clamp(0.24 + (chargeA / chargeSum) * 0.8, 0.22, 0.9);
-    let aShare = clamp(0.24 + (chargeB / chargeSum) * 0.8, 0.22, 0.9);
+    let bShare = clamp(0.18 + (chargeA / chargeSum) * 0.92, 0.16, 0.96);
+    let aShare = clamp(0.18 + (chargeB / chargeSum) * 0.92, 0.16, 0.96);
 
     // Archetype bounce + Spiky Rim passive
     const atkMultA = topA.bounceMult * (1 + (a.passives.spiky || 0) * 0.32) * (a.overdriveTimer > 0 ? 1.35 : 1);
@@ -409,46 +409,46 @@ RB.Combat = (() => {
     // 🪞 Mirror Rim Counter!
     let mirrorTriggered = null;
     if (a.mirrorTimer > 0 && b.mirrorTimer <= 0) {
-      bShare *= 2.2;
-      aShare *= 0.25;
+      bShare *= 2.25;
+      aShare *= 0.22;
       mirrorTriggered = a;
     } else if (b.mirrorTimer > 0 && a.mirrorTimer <= 0) {
-      aShare *= 2.2;
-      bShare *= 0.25;
+      aShare *= 2.25;
+      bShare *= 0.22;
       mirrorTriggered = b;
     }
 
     // Instability gain scales with collision severity!
-    const instBase = 6 + (rawImpact / 26);
+    const instBase = 10 + (rawImpact / 19);
     const instToB = instBase * bShare * (1 + (a.passives.spiky || 0) * 0.25);
     const instToA = instBase * aShare * (1 + (b.passives.spiky || 0) * 0.25);
 
     if (a.invulnTimer <= 0) a.instability = Math.min(250, a.instability + instToA);
     if (b.invulnTimer <= 0) b.instability = Math.min(250, b.instability + instToB);
 
-    const instScaleA = 1 + a.instability / 88;
-    const instScaleB = 1 + b.instability / 88;
+    const instScaleA = 1 + a.instability / 64;
+    const instScaleB = 1 + b.instability / 64;
 
     const pushA = baseImpulse * aShare * atkMultB * instScaleA / Math.pow(massA, 0.72);
     const pushB = baseImpulse * bShare * atkMultA * instScaleB / Math.pow(massB, 0.72);
 
-    // Preserve tangential velocity, apply sharp radial launch!
+    // Preserve tangential velocity, apply explosive radial launch!
     const tangX = -ny, tangY = nx;
     const aTang = a.vx * tangX + a.vy * tangY;
     const bTang = b.vx * tangX + b.vy * tangY;
 
     if (a.invulnTimer <= 0) {
-      a.vx = tangX * aTang * 0.85 - nx * clamp(pushA, 120, C.HARD_MAX_SPEED);
-      a.vy = tangY * aTang * 0.85 - ny * clamp(pushA, 120, C.HARD_MAX_SPEED);
-      if (pushA > 360) a.knockTimer = Math.max(a.knockTimer, 0.28 + intensity * 0.36);
+      a.vx = tangX * aTang * 0.72 - nx * clamp(pushA, 220, C.HARD_MAX_SPEED);
+      a.vy = tangY * aTang * 0.72 - ny * clamp(pushA, 220, C.HARD_MAX_SPEED);
+      if (pushA > 320) a.knockTimer = Math.max(a.knockTimer, 0.42 + intensity * 0.48);
       a.lastAttackerId = b.id;
       a.lastAttackerTime = match.time;
     }
 
     if (b.invulnTimer <= 0) {
-      b.vx = tangX * bTang * 0.85 + nx * clamp(pushB, 120, C.HARD_MAX_SPEED);
-      b.vy = tangY * bTang * 0.85 + ny * clamp(pushB, 120, C.HARD_MAX_SPEED);
-      if (pushB > 360) b.knockTimer = Math.max(b.knockTimer, 0.28 + intensity * 0.36);
+      b.vx = tangX * bTang * 0.72 + nx * clamp(pushB, 220, C.HARD_MAX_SPEED);
+      b.vy = tangY * bTang * 0.72 + ny * clamp(pushB, 220, C.HARD_MAX_SPEED);
+      if (pushB > 320) b.knockTimer = Math.max(b.knockTimer, 0.42 + intensity * 0.48);
       b.lastAttackerId = a.id;
       b.lastAttackerTime = match.time;
     }
@@ -645,24 +645,24 @@ RB.Combat = (() => {
       p.revving = !!inp.lmb && !p.braking;
 
       const curSpd = hypot(p.vx, p.vy);
-      const speedRatio = clamp(curSpd / C.SPEED_DRIFT_REF, 0, 1.45);
+      const speedRatio = clamp(curSpd / C.SPEED_DRIFT_REF, 0, 1.35);
       const gripStat = top.gripMult * (1 + (p.passives.grip || 0) * 0.32) * (onIce ? C.ICE_GRIP_MULT : 1);
 
-      // Key rule: higher speed => MUCH lower turning authority & wider drift!
-      let turnAuthority = 1 / (1 + speedRatio * speedRatio * (2.6 / gripStat));
-      turnAuthority = clamp(turnAuthority, 0.13, 1.0);
-      if (p.braking) turnAuthority = Math.min(1.0, turnAuthority + 0.72);
-      if (p.knockTimer > 0.1) turnAuthority *= 0.25;
+      // Gentle, physical turn-authority drop with speed (still feels heavy without losing control!)
+      let turnAuthority = 1 / (1 + speedRatio * speedRatio * (0.92 / gripStat));
+      turnAuthority = clamp(turnAuthority, 0.42, 1.0);
+      if (p.braking) turnAuthority = Math.min(1.0, turnAuthority + 0.48);
+      if (p.knockTimer > 0.1) turnAuthority *= 0.22;
 
-      const pull = clamp((distCursor - 14) / 115, 0, 1);
+      const pull = clamp((distCursor - 16) / 135, 0, 1);
       if (pull > 0.01 && distCursor > 1) {
         const desX = adx / distCursor;
         const desY = ady / distCursor;
 
         const baseAcc = C.BASE_ACCEL * top.accelMult * turboMult * overdriveMult * (p.revving ? C.REV_ACCEL_MULT : 1);
-        const effAcc = baseAcc * pull * (p.braking ? 0.55 : 1) * (p.knockTimer > 0.1 ? 0.32 : 1);
+        const effAcc = baseAcc * pull * (p.braking ? 0.55 : 1) * (p.knockTimer > 0.1 ? 0.24 : 1);
 
-        if (curSpd > 35) {
+        if (curSpd > 30) {
           // Decompose desired pull into along-velocity (acceleration) & perpendicular (turning!)
           const velX = p.vx / curSpd;
           const velY = p.vy / curSpd;
@@ -670,18 +670,18 @@ RB.Combat = (() => {
           const perpX = desX - velX * along;
           const perpY = desY - velY * along;
 
-          // Forward push works normally, turning push shrinks as speed rises!
+          // Steady, weighty spin-up; turning stays responsive with smooth gyroscope inertia
           const maxDrive = (p.revving ? C.REV_MAX_SPEED : C.BASE_MAX_SPEED) * top.maxSpdMult * turboMult * overdriveMult;
-          const fwdScale = (along > 0 && curSpd > maxDrive) ? 0.08 : 1.0;
+          const fwdScale = (along > 0 && curSpd > maxDrive) ? 0.05 : 1.0;
 
-          p.vx += (velX * along * fwdScale + perpX * turnAuthority) * effAcc * dt;
-          p.vy += (velY * along * fwdScale + perpY * turnAuthority) * effAcc * dt;
+          p.vx += (velX * along * fwdScale + perpX * turnAuthority * 1.45) * effAcc * dt;
+          p.vy += (velY * along * fwdScale + perpY * turnAuthority * 1.45) * effAcc * dt;
 
-          // Gentle lateral grip aligns velocity slowly toward cursor at low speed, barely at high speed!
-          const latAlign = (p.braking ? 5.2 : 1.75) * gripStat * turnAuthority * dt;
+          // Smooth lateral alignment (stronger grip at low/mid speed, graceful wide arcs at peak speed)
+          const latAlign = (p.braking ? 5.6 : 2.35) * gripStat * turnAuthority * dt;
           const latDot = p.vx * (-desY) + p.vy * desX;
-          p.vx -= (-desY) * latDot * Math.min(0.6, latAlign);
-          p.vy -= desX * latDot * Math.min(0.6, latAlign);
+          p.vx -= (-desY) * latDot * Math.min(0.65, latAlign);
+          p.vy -= desX * latDot * Math.min(0.65, latAlign);
         } else {
           p.vx += desX * effAcc * dt;
           p.vy += desY * effAcc * dt;
@@ -718,10 +718,11 @@ RB.Combat = (() => {
       p._prevE = !!inp.skillE;
       p._prevLmb = !!inp.lmb;
 
-      // Drag (braking kills drift fast; normal spin glides smoothly!)
-      const dragBase = p.braking
+      // Drag (braking kills drift; launched tops carry heavy knockback glide!)
+      let dragBase = p.braking
         ? (onIce ? 0.945 : C.BRAKE_DRAG)
-        : (onIce ? 0.996 : C.BASE_DRAG);
+        : (onIce ? 0.997 : C.BASE_DRAG);
+      if (p.knockTimer > 0 && !p.braking) dragBase = Math.max(dragBase, C.KNOCK_DRAG);
       const dragPow = Math.pow(dragBase, dt * 60);
       p.vx *= dragPow;
       p.vy *= dragPow;
