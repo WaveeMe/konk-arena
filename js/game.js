@@ -631,8 +631,8 @@ RB.Game = (() => {
 
       const spd = Math.round(Combat.hypot(localPlayer.vx, localPlayer.vy));
       dom.speedValue.textContent = spd;
-      dom.speedValue.style.color = spd > 700 ? '#fb923c' : (spd > 420 ? '#c084fc' : '#67e8f9');
-      dom.speedFill.style.width = Math.min(100, (spd / 1150) * 100) + '%';
+      dom.speedValue.style.color = spd > 420 ? '#fb923c' : (spd > 260 ? '#c084fc' : '#67e8f9');
+      dom.speedFill.style.width = Math.min(100, (spd / 620) * 100) + '%';
 
       const inst = Math.round(localPlayer.instability);
       dom.instValue.textContent = `${inst}%`;

@@ -389,66 +389,66 @@ RB.Combat = (() => {
     if (closing <= -40) return; // already separating fast
 
     const rawImpact = Math.max(0, closing);
-    const intensity = clamp(rawImpact / 680, 0.18, 1);
+    const intensity = clamp(rawImpact / 460, 0.16, 1);
 
-    // Weighty, high-impact Beyblade collision: strong knockback that scales cleanly from tap to mega-ram!
-    const baseImpulse = 260 + rawImpact * (1.18 + Math.min(1.15, rawImpact / 650));
+    // Weighty Beyblade collision scaled cleanly to calm tempo!
+    const baseImpulse = 210 + rawImpact * (1.22 + Math.min(1.05, rawImpact / 440));
 
     // Speed + Mass momentum dominance: faster/heavier charger dominates the hit!
-    const chargeA = Math.max(0, a.vx * nx + a.vy * ny) * massA * (a.overdriveTimer > 0 ? 1.4 : 1);
-    const chargeB = Math.max(0, -(b.vx * nx + b.vy * ny)) * massB * (b.overdriveTimer > 0 ? 1.4 : 1);
-    const chargeSum = chargeA + chargeB + 120;
+    const chargeA = Math.max(0, a.vx * nx + a.vy * ny) * massA * (a.overdriveTimer > 0 ? 1.35 : 1);
+    const chargeB = Math.max(0, -(b.vx * nx + b.vy * ny)) * massB * (b.overdriveTimer > 0 ? 1.35 : 1);
+    const chargeSum = chargeA + chargeB + 90;
 
-    let bShare = clamp(0.18 + (chargeA / chargeSum) * 0.92, 0.16, 0.96);
-    let aShare = clamp(0.18 + (chargeB / chargeSum) * 0.92, 0.16, 0.96);
+    let bShare = clamp(0.18 + (chargeA / chargeSum) * 0.9, 0.16, 0.95);
+    let aShare = clamp(0.18 + (chargeB / chargeSum) * 0.9, 0.16, 0.95);
 
     // Archetype bounce + Spiky Rim passive
-    const atkMultA = topA.bounceMult * (1 + (a.passives.spiky || 0) * 0.32) * (a.overdriveTimer > 0 ? 1.35 : 1);
-    const atkMultB = topB.bounceMult * (1 + (b.passives.spiky || 0) * 0.32) * (b.overdriveTimer > 0 ? 1.35 : 1);
+    const atkMultA = topA.bounceMult * (1 + (a.passives.spiky || 0) * 0.3) * (a.overdriveTimer > 0 ? 1.3 : 1);
+    const atkMultB = topB.bounceMult * (1 + (b.passives.spiky || 0) * 0.3) * (b.overdriveTimer > 0 ? 1.3 : 1);
 
     // 🪞 Mirror Rim Counter!
     let mirrorTriggered = null;
     if (a.mirrorTimer > 0 && b.mirrorTimer <= 0) {
-      bShare *= 2.25;
-      aShare *= 0.22;
+      bShare *= 2.1;
+      aShare *= 0.25;
       mirrorTriggered = a;
     } else if (b.mirrorTimer > 0 && a.mirrorTimer <= 0) {
-      aShare *= 2.25;
-      bShare *= 0.22;
+      aShare *= 2.1;
+      bShare *= 0.25;
       mirrorTriggered = b;
     }
 
     // Instability gain scales with collision severity!
-    const instBase = 10 + (rawImpact / 19);
+    const instBase = 9 + (rawImpact / 14);
     const instToB = instBase * bShare * (1 + (a.passives.spiky || 0) * 0.25);
     const instToA = instBase * aShare * (1 + (b.passives.spiky || 0) * 0.25);
 
     if (a.invulnTimer <= 0) a.instability = Math.min(250, a.instability + instToA);
     if (b.invulnTimer <= 0) b.instability = Math.min(250, b.instability + instToB);
 
-    const instScaleA = 1 + a.instability / 64;
-    const instScaleB = 1 + b.instability / 64;
+    const instScaleA = 1 + a.instability / 78;
+    const instScaleB = 1 + b.instability / 78;
 
     const pushA = baseImpulse * aShare * atkMultB * instScaleA / Math.pow(massA, 0.72);
     const pushB = baseImpulse * bShare * atkMultA * instScaleB / Math.pow(massB, 0.72);
 
-    // Preserve tangential velocity, apply explosive radial launch!
+    // Preserve tangential velocity, apply strong readable knockback!
     const tangX = -ny, tangY = nx;
     const aTang = a.vx * tangX + a.vy * tangY;
     const bTang = b.vx * tangX + b.vy * tangY;
 
     if (a.invulnTimer <= 0) {
-      a.vx = tangX * aTang * 0.72 - nx * clamp(pushA, 220, C.HARD_MAX_SPEED);
-      a.vy = tangY * aTang * 0.72 - ny * clamp(pushA, 220, C.HARD_MAX_SPEED);
-      if (pushA > 320) a.knockTimer = Math.max(a.knockTimer, 0.42 + intensity * 0.48);
+      a.vx = tangX * aTang * 0.68 - nx * clamp(pushA, 150, C.HARD_MAX_SPEED);
+      a.vy = tangY * aTang * 0.68 - ny * clamp(pushA, 150, C.HARD_MAX_SPEED);
+      if (pushA > 240) a.knockTimer = Math.max(a.knockTimer, 0.36 + intensity * 0.38);
       a.lastAttackerId = b.id;
       a.lastAttackerTime = match.time;
     }
 
     if (b.invulnTimer <= 0) {
-      b.vx = tangX * bTang * 0.72 + nx * clamp(pushB, 220, C.HARD_MAX_SPEED);
-      b.vy = tangY * bTang * 0.72 + ny * clamp(pushB, 220, C.HARD_MAX_SPEED);
-      if (pushB > 320) b.knockTimer = Math.max(b.knockTimer, 0.42 + intensity * 0.48);
+      b.vx = tangX * bTang * 0.68 + nx * clamp(pushB, 150, C.HARD_MAX_SPEED);
+      b.vy = tangY * bTang * 0.68 + ny * clamp(pushB, 150, C.HARD_MAX_SPEED);
+      if (pushB > 240) b.knockTimer = Math.max(b.knockTimer, 0.36 + intensity * 0.38);
       b.lastAttackerId = a.id;
       b.lastAttackerTime = match.time;
     }
@@ -500,7 +500,7 @@ RB.Combat = (() => {
         x: mx,
         y: my,
         intensity,
-        mega: rawImpact > 620
+        mega: rawImpact > 380
       });
     }
   }

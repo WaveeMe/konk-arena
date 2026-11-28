@@ -652,14 +652,14 @@ RB.Renderer = (() => {
     const top = C.TOPS[p.topId] || C.TOPS.balance;
     const blades = top.blades || 3;
     const r = p.r;
-    const hyper = spd > 660 || p.revving;
+    const hyper = spd > 410 || p.revving;
 
     ctx.save();
     ctx.rotate(p.spinAngle || 0);
 
     // Outer spin-blur halo when moving fast or revving!
-    if (spd > 360 || p.revving) {
-      const blurAlpha = Math.min(0.55, (spd - 300) / 1100 + (p.revving ? 0.2 : 0));
+    if (spd > 220 || p.revving) {
+      const blurAlpha = Math.min(0.55, (spd - 180) / 680 + (p.revving ? 0.2 : 0));
       ctx.strokeStyle = hyper ? `rgba(251, 146, 60, ${blurAlpha})` : `rgba(103, 232, 249, ${blurAlpha})`;
       ctx.lineWidth = hyper ? 6 : 4;
       ctx.setLineDash([12, 10]);
@@ -757,12 +757,12 @@ RB.Renderer = (() => {
     }
 
     // Speed / Drift ribbon trail
-    if (p.trail && p.trail.length > 2 && (spd > 320 || p.overdriveTimer > 0)) {
+    if (p.trail && p.trail.length > 2 && (spd > 220 || p.overdriveTimer > 0)) {
       ctx.save();
       for (let i = 0; i < p.trail.length; i++) {
         const frac = (i + 1) / p.trail.length;
-        ctx.globalAlpha = frac * (spd > 680 ? 0.38 : 0.22);
-        ctx.fillStyle = (spd > 680 || p.overdriveTimer > 0) ? '#fb923c' : col.hex;
+        ctx.globalAlpha = frac * (spd > 430 ? 0.38 : 0.22);
+        ctx.fillStyle = (spd > 430 || p.overdriveTimer > 0) ? '#fb923c' : col.hex;
         ctx.beginPath();
         ctx.arc(p.trail[i].x, p.trail[i].y, p.r * (0.32 + 0.52 * frac), 0, Math.PI * 2);
         ctx.fill();

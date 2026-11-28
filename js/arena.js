@@ -71,7 +71,7 @@ RB.Arena = (() => {
         r: 44,
         dirX: Math.cos(launchAng),
         dirY: Math.sin(launchAng),
-        power: 980,
+        power: 640,
         flash: 0
       });
     }

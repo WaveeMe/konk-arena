@@ -61,7 +61,7 @@ RB.AI = (() => {
     if (futDist > arena.radius - 120 || curDist > arena.radius - 135) {
       aimX = arena.x;
       aimY = arena.y;
-      if (spd > 320) rmb = true;
+      if (spd > 220) rmb = true;
       else lmb = true;
 
       if (curDist > arena.radius - 40) {

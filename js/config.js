@@ -19,31 +19,31 @@ RB.Config = {
 
   // ================= SPINNING TOP PHYSICS =================
   TOP_RADIUS: 27,
-  BASE_ACCEL: 430,         // weighty, deliberate spin-up toward cursor
-  REV_ACCEL_MULT: 1.48,    // LMB turbo rev builds momentum steadily
-  BASE_MAX_SPEED: 820,
-  REV_MAX_SPEED: 1080,
-  HARD_MAX_SPEED: 2250,    // explosive knockback ceiling so big hits really FLY!
-  SPEED_DRIFT_REF: 1080,   // gentle, readable turn reduction at high speed
-  BASE_DRAG: 0.995,        // heavy gyroscope glide!
-  KNOCK_DRAG: 0.997,       // launched tops carry dramatic flight momentum
-  BRAKE_DRAG: 0.905,       // RMB anchor brake slows smoothly & sharpens turn
-  ICE_GRIP_MULT: 0.48,
+  BASE_ACCEL: 260,         // calm, weighty spin-up toward cursor
+  REV_ACCEL_MULT: 1.42,    // LMB turbo rev builds momentum steadily
+  BASE_MAX_SPEED: 420,
+  REV_MAX_SPEED: 580,
+  HARD_MAX_SPEED: 1120,    // strong readable knockback ceiling (no supersonic ping-pong!)
+  SPEED_DRIFT_REF: 560,    // gentle turn reduction matched to calm speed band
+  BASE_DRAG: 0.986,        // grounded stone friction with smooth glide
+  KNOCK_DRAG: 0.984,       // launched tops fly far, then settle naturally
+  BRAKE_DRAG: 0.895,       // RMB anchor brake slows smoothly & sharpens turn
+  ICE_GRIP_MULT: 0.5,
 
   // Collision & Knockback
-  WALL_SLAM_SPEED: 780,
-  WALL_SLAM_LETHAL_INST: 115,
+  WALL_SLAM_SPEED: 520,
+  WALL_SLAM_LETHAL_INST: 110,
 
   DASH_CD: 2.6,
-  DASH_IMPULSE: 470,
+  DASH_IMPULSE: 320,
 
   GHOST_GUST_CD: 6.0,
   GHOST_GUST_RADIUS: 230,
-  GHOST_GUST_FORCE: 340,
+  GHOST_GUST_FORCE: 240,
 
-  KILL_CREDIT_WINDOW: 5.2,
+  KILL_CREDIT_WINDOW: 5.5,
   HITSTOP_KILL: 0.075,
-  HITSTOP_HEAVY: 0.068,
+  HITSTOP_HEAVY: 0.065,
 
   // ================= 4 SPINNING TOP ARCHETYPES =================
   TOPS: {
