@@ -4,7 +4,8 @@
   "description": "КонкАрена: Бильярд — 2D мультиплеерная .io-игра",
   "main": "server/index.js",
   "scripts": {
-    "start": "node server/index.js"
+    "start": "node server/index.js",
+    "test": "node test/physics.test.js"
   },
   "license": "MIT",
   "dependencies": {
