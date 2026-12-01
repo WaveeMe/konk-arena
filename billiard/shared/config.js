@@ -138,8 +138,18 @@
 
     bots: {
       thinkInterval: 0.6,          // с между решениями бота
-      aimErrorRad: 0.12,           // разброс прицеливания
+      aimErrorRad: 0.12,           // базовый разброс прицеливания (рад), умножается на aimErrorMul уровня
       maxBots: 4,
+      reactMin: 0.4,               // с — человеческая реакция перед ударом: от
+      reactMax: 0.9,               // с — до
+      difficulty: 'normal',        // уровень по умолчанию: easy | normal | hard
+      levels: {
+        easy:   { aimErrorMul: 2.0, reactMul: 1.4, powerNoise: 0.25 },
+        normal: { aimErrorMul: 1.0, reactMul: 1.0, powerNoise: 0.12 },
+        hard:   { aimErrorMul: 0.4, reactMul: 0.8, powerNoise: 0.05 },
+      },
+      minPower: 0.55,              // нижняя граница силы удара бота (слабые толчки бессмысленны)
+      pocketDangerMargin: 6,       // доп. запас (ед) вокруг лузы при проверке «не упаду сам»
     },
   };
 

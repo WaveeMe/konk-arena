@@ -13,11 +13,13 @@
   <script>
     (function () {
       var base = location.protocol === 'file:' ? '../shared/' : '/shared/';
-      ['config.js', 'physics.js'].forEach(function (f) {
+      ['config.js', 'physics.js', 'bots.js'].forEach(function (f) {
         document.write('<script src="' + base + f + '"><\/script>');
       });
     })();
   </script>
+  <script src="js/render.js"></script>
+  <script src="js/solo.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>
