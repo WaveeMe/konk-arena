@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>КонкАрена: Бильярд</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="game" width="1200" height="700"></canvas>
+
+  <!-- Сервер раздаёт shared/ по /shared; при открытии client/index.html файлом — относительный путь ../shared -->
+  <script>
+    (function () {
+      var base = location.protocol === 'file:' ? '../shared/' : '/shared/';
+      ['config.js', 'physics.js'].forEach(function (f) {
+        document.write('<script src="' + base + f + '"><\/script>');
+      });
+    })();
+  </script>
+  <script src="js/main.js"></script>
+</body>
+</html>
